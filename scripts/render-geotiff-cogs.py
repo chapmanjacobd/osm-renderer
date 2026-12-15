@@ -17,10 +17,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+import tifffile
 from osgeo import gdal, osr
+from osm_layers import LAYER_SPECS, OSM_TAG_FIELDS, LayerSpec
 
 gdal.UseExceptions()
 osr.UseExceptions()
@@ -33,165 +35,9 @@ GEOMETRY_LAYERS = (
     "multilinestrings",
     "other_relations",
 )
-
-# Keep this list in sync with the SQL expressions in LAYER_SPECS. The OSM
-# driver launders ':' to '_', so building:levels is queried as building_levels.
-OSM_TAG_FIELDS = (
-    "amenity",
-    "building",
-    "building:levels",
-    "landuse",
-    "leisure",
-    "natural",
-    "shop",
-    "highway",
-    "railway",
-    "place",
-    "public_transport",
-    "waterway",
-    "parking",
-    "crossing",
-    "footway",
-    "foot",
-)
-
-
-def _sql_in(column: str, values: tuple[str, ...]) -> str:
-    quoted = ", ".join("'" + value.replace("'", "''") + "'" for value in values)
-    return f"{column} IN ({quoted})"
-
-
-def _present(column: str) -> str:
-    return f"({column} IS NOT NULL AND {column} <> '')"
-
-
-@dataclass(frozen=True)
-class LayerSpec:
-    name: str
-    where: str
-
-
-WALKABLE_HIGHWAYS = (
-    "footway",
-    "path",
-    "pedestrian",
-    "steps",
-    "track",
-    "cycleway",
-    "bridleway",
-    "corridor",
-)
-RESIDENTIAL_BUILDINGS = (
-    "residential",
-    "house",
-    "apartments",
-    "detached",
-    "semidetached_house",
-    "terrace",
-    "dormitory",
-    "static_caravan",
-    "bungalow",
-    "villa",
-    "barracks",
-)
-RAILWAY_LINES = (
-    "rail",
-    "light_rail",
-    "subway",
-    "tram",
-    "narrow_gauge",
-    "funicular",
-    "monorail",
-)
-
-LAYER_SPECS: tuple[LayerSpec, ...] = (
-    LayerSpec(
-        "osm_amenity_cafe",
-        "amenity = 'cafe' OR shop = 'coffee'",
-    ),
-    LayerSpec(
-        "osm_building_hospital",
-        "building = 'hospital' OR amenity = 'hospital'",
-    ),
-    LayerSpec(
-        "osm_building_levels_10",
-        "building_levels IS NOT NULL AND CAST(building_levels AS REAL) >= 10",
-    ),
-    LayerSpec(
-        "osm_building_levels_20",
-        "building_levels IS NOT NULL AND CAST(building_levels AS REAL) >= 20",
-    ),
-    LayerSpec(
-        "osm_building_levels_30",
-        "building_levels IS NOT NULL AND CAST(building_levels AS REAL) >= 30",
-    ),
-    LayerSpec("osm_building_office", "building = 'office'"),
-    LayerSpec(
-        "osm_building_residential",
-        _sql_in("building", RESIDENTIAL_BUILDINGS),
-    ),
-    LayerSpec(
-        "osm_building_school",
-        "building IN ('school', 'college') OR amenity = 'school'",
-    ),
-    LayerSpec(
-        "osm_building_university",
-        "building IN ('university', 'college') OR amenity = 'university'",
-    ),
-    LayerSpec("osm_building_yes", _present("building")),
-    LayerSpec("osm_church_mosque", "amenity = 'place_of_worship'"),
-    LayerSpec(
-        "osm_crossing_all",
-        "highway = 'crossing' OR footway = 'crossing' OR crossing IS NOT NULL",
-    ),
-    LayerSpec("osm_fast_food", "amenity = 'fast_food'"),
-    LayerSpec("osm_highway_all", _present("highway")),
-    LayerSpec(
-        "osm_industrial_all",
-        "landuse = 'industrial' OR building = 'industrial'",
-    ),
-    LayerSpec("osm_landuse_commercial", "landuse = 'commercial'"),
-    LayerSpec("osm_landuse_residential", "landuse = 'residential'"),
-    LayerSpec("osm_landuse_retail", "landuse = 'retail'"),
-    LayerSpec(
-        "osm_leisure_park",
-        _sql_in("leisure", ("park", "garden", "playground", "nature_reserve")),
-    ),
-    LayerSpec("osm_natural_tree", "natural = 'tree'"),
-    LayerSpec(
-        "osm_natural_water",
-        "natural = 'water' OR landuse IN ('reservoir', 'basin') "
-        f"OR {_present('waterway')}",
-    ),
-    LayerSpec(
-        "osm_parking_all",
-        "amenity IN ('parking', 'parking_space', 'parking_entrance') "
-        f"OR {_present('parking')}",
-    ),
-    LayerSpec(
-        "osm_place_neighbourhood",
-        "place IN ('neighbourhood', 'suburb', 'quarter')",
-    ),
-    LayerSpec(
-        "osm_public_transport",
-        f"{_present('public_transport')} OR highway = 'bus_stop'",
-    ),
-    LayerSpec(
-        "osm_railway_station",
-        "railway IN ('station', 'halt', 'subway_entrance', 'tram_stop')",
-    ),
-    LayerSpec(
-        "osm_restaurant_pub",
-        "amenity IN ('restaurant', 'pub', 'bar')",
-    ),
-    LayerSpec("osm_shop_yes", _present("shop")),
-    LayerSpec("osm_train_all", _sql_in("railway", RAILWAY_LINES)),
-    LayerSpec(
-        "osm_walkable_all",
-        f"{_sql_in('highway', WALKABLE_HIGHWAYS)} "
-        "OR foot IN ('yes', 'permissive', 'designated')",
-    ),
-)
+BLOCK_SIZE = 512
+OVERVIEW_MAX_DIMENSION = 256
+MAX_PIXEL_VALUE = 255
 
 LAYER_SPEC_BY_NAME = {spec.name: spec for spec in LAYER_SPECS}
 
@@ -350,6 +196,83 @@ def raster_has_data(path: Path) -> bool:
         return False
 
 
+def _sum_overview(data: np.ndarray) -> np.ndarray:
+    height, width = data.shape
+    pad_height = height % 2
+    pad_width = width % 2
+    if pad_height or pad_width:
+        data = np.pad(
+            data,
+            ((0, pad_height), (0, pad_width)),
+            mode="constant",
+            constant_values=0,
+        )
+    summed = data.reshape(data.shape[0] // 2, 2, data.shape[1] // 2, 2).sum(
+        axis=(1, 3), dtype=np.uint32
+    )
+    return np.clip(summed, 0, MAX_PIXEL_VALUE).astype(np.uint8)
+
+
+def write_sum_overview_tiff(raw_path: Path, multi_path: Path) -> None:
+    """Create a tiled GeoTIFF with clipped SUM overview pages.
+
+    GDAL's COG driver supports AVERAGE but not SUM overview resampling in the
+    installed GDAL build. Writing the sum pyramid pages first and translating
+    with OVERVIEWS=AUTO preserves them while still producing a COG layout.
+    """
+    dataset = gdal.Open(str(raw_path))
+    if dataset is None:
+        raise RuntimeError(f"unable to open {raw_path}")
+    band = dataset.GetRasterBand(1)
+    data = band.ReadAsArray()
+    if data is None:
+        raise RuntimeError(f"unable to read {raw_path}")
+    data = np.asarray(data, dtype=np.uint8)
+
+    overviews: list[np.ndarray] = []
+    current = data
+    while max(current.shape[0], current.shape[1]) > OVERVIEW_MAX_DIMENSION:
+        current = _sum_overview(current)
+        if current.size == 0:
+            break
+        overviews.append(current)
+
+    with tifffile.TiffFile(str(raw_path)) as source:
+        extratags = [
+            (tag.code, tag.dtype, tag.count, tag.value, False)
+            for tag in source.pages[0].tags.values()
+            if tag.code
+            in {
+                33550,  # ModelPixelScale
+                33922,  # ModelTiepoint
+                34735,  # GeoKeyDirectory
+                34736,  # GeoDoubleParams
+                34737,  # GeoAsciiParams
+                42112,  # GDAL_METADATA
+                42113,  # GDAL_NODATA
+            }
+        ]
+
+    with tifffile.TiffWriter(str(multi_path)) as writer:
+        writer.write(
+            data,
+            photometric="minisblack",
+            tile=(BLOCK_SIZE, BLOCK_SIZE),
+            compression="deflate",
+            predictor=True,
+            extratags=extratags,
+        )
+        for overview in overviews:
+            writer.write(
+                overview,
+                photometric="minisblack",
+                tile=(BLOCK_SIZE, BLOCK_SIZE),
+                compression="deflate",
+                predictor=True,
+                subfiletype=1,
+            )
+
+
 def render_layer(
     spec: LayerSpec,
     *,
@@ -361,6 +284,7 @@ def render_layer(
     verbose: int,
 ) -> bool:
     raw_path = work_dir / f"{spec.name}.raw.tif"
+    multi_path = work_dir / f"{spec.name}.multi.tif"
     cog_path = work_dir / f"{spec.name}.cog.tif"
     target_path = output_dir / f"{spec.name}.tif"
     extent_args = [format(value, ".10g") for value in extent]
@@ -382,7 +306,7 @@ def render_layer(
             "-init",
             "0",
             "-ot",
-            "UInt16",
+            "Byte",
             "-a_nodata",
             "0",
             "-te",
@@ -397,23 +321,25 @@ def render_layer(
             "-co",
             "TILED=YES",
             "-co",
-            "BLOCKXSIZE=256",
+            f"BLOCKXSIZE={BLOCK_SIZE}",
             "-co",
-            "BLOCKYSIZE=256",
+            f"BLOCKYSIZE={BLOCK_SIZE}",
             "-co",
             "COMPRESS=DEFLATE",
             str(gpkg),
             str(raw_path),
         ]
     )
-    LOGGER.debug("rendering %s: %s", spec.name, spec.where)
+    LOGGER.debug("rendering %s (%s): %s", spec.name, spec.label, spec.where)
     run_command(rasterize_command, verbose=verbose)
     if not raster_has_data(raw_path):
         LOGGER.warning("skipping empty layer %s", spec.name)
         raw_path.unlink(missing_ok=True)
+        multi_path.unlink(missing_ok=True)
         cog_path.unlink(missing_ok=True)
         return False
 
+    write_sum_overview_tiff(raw_path, multi_path)
     run_command(
         [
             "gdal_translate",
@@ -425,23 +351,27 @@ def render_layer(
             "-co",
             "PREDICTOR=2",
             "-co",
-            "BLOCKSIZE=256",
+            f"BLOCKSIZE={BLOCK_SIZE}",
             "-co",
             "OVERVIEWS=AUTO",
-            "-co",
-            "OVERVIEW_RESAMPLING=AVERAGE",
             "-co",
             "NUM_THREADS=ALL_CPUS",
             "-co",
             "SPARSE_OK=TRUE",
-            str(raw_path),
+            str(multi_path),
             str(cog_path),
         ],
         verbose=verbose,
     )
     os.replace(cog_path, target_path)
     raw_path.unlink(missing_ok=True)
-    LOGGER.info("rendered %s (%d bytes)", target_path.name, target_path.stat().st_size)
+    multi_path.unlink(missing_ok=True)
+    LOGGER.info(
+        "rendered %s (%s, %d bytes)",
+        target_path.name,
+        spec.label,
+        target_path.stat().st_size,
+    )
     return True
 
 

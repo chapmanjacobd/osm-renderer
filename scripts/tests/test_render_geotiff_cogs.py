@@ -23,6 +23,14 @@ TINY_OSM = """<?xml version="1.0" encoding="UTF-8"?>
   <node id="5" lat="41.884" lon="-87.652"/>
   <node id="6" lat="41.886" lon="-87.650"/>
   <node id="7" lat="41.886" lon="-87.646"/>
+  <node id="8" lat="41.878" lon="-87.660"><tag k="shop" v="bakery"/></node>
+  <node id="9" lat="41.878" lon="-87.655"><tag k="shop" v="yes"/></node>
+  <node id="12" lat="41.882" lon="-87.642"/><node id="13" lat="41.882" lon="-87.638"/>
+  <node id="14" lat="41.884" lon="-87.638"/><node id="15" lat="41.884" lon="-87.642"/>
+  <node id="16" lat="41.882" lon="-87.632"/><node id="17" lat="41.882" lon="-87.628"/>
+  <node id="18" lat="41.884" lon="-87.628"/><node id="19" lat="41.884" lon="-87.632"/>
+  <node id="20" lat="41.882" lon="-87.622"/><node id="21" lat="41.882" lon="-87.618"/>
+  <node id="22" lat="41.884" lon="-87.618"/><node id="23" lat="41.884" lon="-87.622"/>
   <way id="10">
     <nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="2"/>
     <tag k="building" v="yes"/>
@@ -30,6 +38,18 @@ TINY_OSM = """<?xml version="1.0" encoding="UTF-8"?>
   <way id="11">
     <nd ref="6"/><nd ref="7"/>
     <tag k="highway" v="primary"/>
+  </way>
+  <way id="12">
+    <nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="15"/><nd ref="12"/>
+    <tag k="building" v="house"/>
+  </way>
+  <way id="13">
+    <nd ref="16"/><nd ref="17"/><nd ref="18"/><nd ref="19"/><nd ref="16"/>
+    <tag k="building" v="office"/>
+  </way>
+  <way id="14">
+    <nd ref="20"/><nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="20"/>
+    <tag k="building" v="yes"/><tag k="shop" v="bakery"/>
   </way>
 </osm>
 """
@@ -99,19 +119,19 @@ def test_renders_projected_cogs_preserving_feature_pixels(
     result = run_renderer(
         tiny_osm,
         output_dir,
-        layers="osm_amenity_cafe,osm_building_yes,osm_highway_all",
+        layers="osm_cafes,osm_ambiguous_buildings,osm_residential",
     )
 
     assert result.returncode == 0, result.stderr
     assert sorted(path.name for path in output_dir.glob("*.tif")) == [
-        "osm_amenity_cafe.tif",
-        "osm_building_yes.tif",
-        "osm_highway_all.tif",
+        "osm_ambiguous_buildings.tif",
+        "osm_cafes.tif",
+        "osm_residential.tif",
     ]
 
-    cafe_path = output_dir / "osm_amenity_cafe.tif"
-    building_path = output_dir / "osm_building_yes.tif"
-    highway_path = output_dir / "osm_highway_all.tif"
+    cafe_path = output_dir / "osm_cafes.tif"
+    building_path = output_dir / "osm_ambiguous_buildings.tif"
+    residential_path = output_dir / "osm_residential.tif"
 
     with gdal.Open(str(cafe_path)) as cafe:
         assert cafe.GetMetadataItem("LAYOUT", "IMAGE_STRUCTURE") == "COG"
@@ -125,23 +145,63 @@ def test_renders_projected_cogs_preserving_feature_pixels(
             -20.0,
         )
         assert cafe.GetRasterBand(1).GetNoDataValue() == 0
+        assert cafe.GetRasterBand(1).DataType == gdal.GDT_Byte
+        assert cafe.GetRasterBand(1).GetBlockSize() == [512, 512]
         assert band_value(cafe, -87.650, 41.880) == 1
+        col, row = pixel_at(cafe, -87.650, 41.880)
+        overview = cafe.GetRasterBand(1).GetOverview(0)
+        overview_value = overview.ReadAsArray(col // 2, row // 2, 1, 1)
+        assert overview_value is not None
+        assert int(overview_value[0][0]) == 1
 
     with gdal.Open(str(building_path)) as building:
         assert band_value(building, -87.650, 41.883) == 1
 
-    with gdal.Open(str(highway_path)) as highway:
-        col, row = pixel_at(highway, -87.648, 41.886)
-        window = highway.GetRasterBand(1).ReadAsArray(col - 2, row - 2, 5, 5)
-        assert window is not None
-        assert int(window.max()) == 1
+    with gdal.Open(str(residential_path)) as residential:
+        assert band_value(residential, -87.640, 41.883) == 1
+
+
+def test_specific_layers_exclude_ambiguous_buildings_and_shops(
+    tiny_osm: Path, tmp_path: Path
+) -> None:
+    output_dir = tmp_path / "overlap"
+    result = run_renderer(
+        tiny_osm,
+        output_dir,
+        layers=(
+            "osm_ambiguous_buildings,osm_ambiguous_shops,"
+            "osm_bakeries,osm_offices,osm_residential"
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+
+    with gdal.Open(str(output_dir / "osm_ambiguous_buildings.tif")) as ambiguous:
+        # Only the untagged building=yes polygon is ambiguous.
+        assert band_value(ambiguous, -87.650, 41.883) == 1
+        assert band_value(ambiguous, -87.640, 41.883) == 0
+        assert band_value(ambiguous, -87.630, 41.883) == 0
+        assert band_value(ambiguous, -87.620, 41.883) == 0
+
+    with gdal.Open(str(output_dir / "osm_ambiguous_shops.tif")) as shops:
+        assert band_value(shops, -87.655, 41.878) == 1
+        assert band_value(shops, -87.660, 41.878) == 0
+
+    with gdal.Open(str(output_dir / "osm_bakeries.tif")) as bakeries:
+        assert band_value(bakeries, -87.660, 41.878) == 1
+        assert band_value(bakeries, -87.620, 41.883) == 1
+
+    with gdal.Open(str(output_dir / "osm_offices.tif")) as offices:
+        assert band_value(offices, -87.630, 41.883) == 1
+
+    with gdal.Open(str(output_dir / "osm_residential.tif")) as residential:
+        assert band_value(residential, -87.640, 41.883) == 1
 
 
 def test_skips_empty_layers_and_rejects_unknown_layers(
     tiny_osm: Path, tmp_path: Path
 ) -> None:
     output_dir = tmp_path / "empty"
-    result = run_renderer(tiny_osm, output_dir, layers="osm_natural_water")
+    result = run_renderer(tiny_osm, output_dir, layers="osm_water")
 
     assert result.returncode == 1
     assert "No datasets were rendered" in result.stderr
