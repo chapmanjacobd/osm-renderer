@@ -5,50 +5,90 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+class Expr(str):
+    """SQL expression that also carries its structured predicate tree."""
+
+    node: dict[str, object]
+
+    def __new__(cls, sql: str, node: dict[str, object]) -> Expr:
+        instance = super().__new__(cls, sql)
+        instance.node = node
+        return instance
+
+
+def _node(expression: str) -> dict[str, object]:
+    node = getattr(expression, "node", None)
+    if not isinstance(node, dict):
+        raise TypeError(f"expression is not a predicate Expr: {expression!r}")
+    return node
+
+
 def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def _eq(column: str, value: str) -> str:
-    return f"COALESCE({column} = {_lit(value)}, 0)"
+def _eq(column: str, value: str) -> Expr:
+    return Expr(
+        f"COALESCE({column} = {_lit(value)}, 0)",
+        {"op": "eq", "column": column, "value": value},
+    )
 
 
-def _in(column: str, values: tuple[str, ...]) -> str:
+def _in(column: str, values: tuple[str, ...]) -> Expr:
     quoted = ", ".join(_lit(value) for value in values)
-    return f"COALESCE({column} IN ({quoted}), 0)"
+    return Expr(
+        f"COALESCE({column} IN ({quoted}), 0)",
+        {"op": "in", "column": column, "values": list(values)},
+    )
 
 
-def _not_in(column: str, values: tuple[str, ...]) -> str:
+def _not_in(column: str, values: tuple[str, ...]) -> Expr:
     quoted = ", ".join(_lit(value) for value in values)
-    return f"COALESCE({column} NOT IN ({quoted}), 0)"
+    return Expr(
+        f"COALESCE({column} NOT IN ({quoted}), 0)",
+        {"op": "not_in", "column": column, "values": list(values)},
+    )
 
 
-def _present(column: str) -> str:
-    return f"COALESCE(({column} IS NOT NULL AND {column} <> ''), 0)"
+def _present(column: str) -> Expr:
+    return Expr(
+        f"COALESCE(({column} IS NOT NULL AND {column} <> ''), 0)",
+        {"op": "present", "column": column},
+    )
 
 
-def _token(column: str, values: tuple[str, ...]) -> str:
+def _ge_real(column: str, value: int) -> Expr:
+    return Expr(
+        f"COALESCE(CAST({column} AS REAL) >= {value}, 0)",
+        {"op": "ge_real", "column": column, "value": value},
+    )
+
+
+def _token(column: str, values: tuple[str, ...]) -> Expr:
     """Match a semicolon-separated OSM tag value against any token."""
     pieces = []
     normalized = f"replace(replace(COALESCE({column}, ''), ';', ','), ' ', '')"
     for value in values:
         token = _lit(f",{value},")
         pieces.append(f"instr(',' || {normalized} || ',', {token}) > 0")
-    return "COALESCE((" + " OR ".join(pieces) + "), 0)"
+    return Expr(
+        "COALESCE((" + " OR ".join(pieces) + "), 0)",
+        {"op": "token", "column": column, "values": list(values)},
+    )
 
 
-def _any(*expressions: str) -> str:
+def _any(*expressions: str) -> Expr:
     joined = " OR ".join(f"COALESCE(({expression}), 0)" for expression in expressions)
-    return f"({joined})"
+    return Expr(f"({joined})", {"op": "any", "args": [_node(e) for e in expressions]})
 
 
-def _all(*expressions: str) -> str:
+def _all(*expressions: str) -> Expr:
     joined = " AND ".join(f"COALESCE(({expression}), 0)" for expression in expressions)
-    return f"({joined})"
+    return Expr(f"({joined})", {"op": "all", "args": [_node(e) for e in expressions]})
 
 
-def _not(expression: str) -> str:
-    return f"(NOT COALESCE(({expression}), 0))"
+def _not(expression: str) -> Expr:
+    return Expr(f"(NOT COALESCE(({expression}), 0))", {"op": "not", "arg": _node(expression)})
 
 
 @dataclass(frozen=True)
@@ -56,7 +96,7 @@ class LayerSpec:
     name: str
     label: str
     category: str
-    where: str
+    where: Expr
 
 
 OSM_TAG_FIELDS = (
@@ -319,15 +359,15 @@ ABANDONED = _any(
 
 HEIGHT_30M = _all(
     _present("building_levels"),
-    "COALESCE(CAST(building_levels AS REAL) >= 10, 0)",
+    _ge_real("building_levels", 10),
 )
 HEIGHT_60M = _all(
     _present("building_levels"),
-    "COALESCE(CAST(building_levels AS REAL) >= 20, 0)",
+    _ge_real("building_levels", 20),
 )
 HEIGHT_90M = _all(
     _present("building_levels"),
-    "COALESCE(CAST(building_levels AS REAL) >= 30, 0)",
+    _ge_real("building_levels", 30),
 )
 
 
@@ -1194,3 +1234,19 @@ LAYER_SPECS: tuple[LayerSpec, ...] = tuple(
         *_LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS,
     ]
 )
+
+
+def layer_catalog_payload() -> dict[str, object]:
+    return {
+        "tag_fields": list(OSM_TAG_FIELDS),
+        "layers": [
+            {
+                "name": spec.name,
+                "label": spec.label,
+                "category": spec.category,
+                "where": str(spec.where),
+                "expr": spec.where.node,
+            }
+            for spec in LAYER_SPECS
+        ],
+    }
