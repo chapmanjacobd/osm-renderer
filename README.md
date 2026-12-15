@@ -1,0 +1,33 @@
+# osm-renderer
+
+Native Rust renderer for OSM count COGs used by `geotiff_server`/Terracotta.
+It parses OSM extracts directly instead of running `osmium` plus hundreds of
+`ogr2ogr`/`gdal_rasterize` passes over a GeoPackage.
+
+```sh
+cargo build --release --manifest-path apps/osm-renderer/Cargo.toml
+apps/osm-renderer/target/release/osm-renderer \
+  --bbox -88.006,41.643,-87.398,42.093 \
+  --resolution 10 --jobs 4 \
+  Chicago.osm.pbf out/
+```
+
+The CLI supports the same arguments as `scripts/render-geotiff-cogs.py`.
+Feature geometries are spooled by matching layer while the extract is read
+once, then layers are rasterized in parallel into sparse 512 px blocks.
+Overview pages use clipped SUM sampling and are written directly as a tiled
+BigTIFF; `gdal_translate -of COG` packages the final sparse COG. No full
+global NumPy array is allocated.
+
+The layer catalog (`layers.json`) is generated from `scripts/osm_layers.py`:
+
+```sh
+python3 scripts/export_osm_layers.py apps/osm-renderer/layers.json
+```
+
+Run the Rust and Python renderer tests with:
+
+```sh
+cargo test --manifest-path apps/osm-renderer/Cargo.toml
+python3 -m pytest -q scripts/tests/test_render_geotiff_cogs.py
+```

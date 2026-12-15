@@ -1,0 +1,84 @@
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::Parser;
+use osm_renderer::geo::parse_bbox;
+use osm_renderer::pipeline::{run, RenderOptions};
+
+#[derive(Debug, Parser)]
+#[command(about = "Render high-detail OSM count COGs for geotiff_server/Terracotta")]
+struct Args {
+    /// Input .pbf or .osm extract
+    osm_input: PathBuf,
+    /// Directory for output COGs
+    output_dir: PathBuf,
+    /// WGS84 min_lon,min_lat,max_lon,max_lat to render
+    #[arg(long, allow_hyphen_values = true)]
+    bbox: String,
+    /// Web Mercator pixel size in metres (default: 10)
+    #[arg(long, default_value_t = 10.0)]
+    resolution: f64,
+    /// Comma-separated layer names (default: all layers)
+    #[arg(long)]
+    layers: Option<String>,
+    /// Parallel layer workers (default: min(4, CPUs))
+    #[arg(long)]
+    jobs: Option<usize>,
+    /// Parent directory for temporary working files
+    #[arg(long)]
+    work_dir: Option<PathBuf>,
+    /// Keep temporary working files
+    #[arg(long)]
+    keep_work: bool,
+    /// Increase logging verbosity (repeat for subprocess output)
+    #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count)]
+    verbose: u8,
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    let bbox = match parse_bbox(&args.bbox) {
+        Ok(bbox) => bbox,
+        Err(error) => {
+            eprintln!("ERROR: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    if args.resolution <= 0.0 || !args.resolution.is_finite() {
+        eprintln!("ERROR: resolution must be positive");
+        return ExitCode::from(2);
+    }
+    let jobs = args
+        .jobs
+        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(4));
+    if jobs == 0 {
+        eprintln!("ERROR: jobs must be positive");
+        return ExitCode::from(2);
+    }
+    let options = RenderOptions {
+        osm_input: args.osm_input,
+        output_dir: args.output_dir,
+        bbox,
+        resolution: args.resolution,
+        layers: args.layers,
+        jobs,
+        work_dir: args.work_dir,
+        keep_work: args.keep_work,
+        verbose: args.verbose,
+    };
+    match run(&options) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(error) => {
+            let message = format!("{error:#}");
+            eprintln!("ERROR: {message}");
+            if message.starts_with("unknown layer")
+                || message.starts_with("no layer names")
+                || message.starts_with("OSM input does not exist")
+            {
+                ExitCode::from(2)
+            } else {
+                ExitCode::from(1)
+            }
+        }
+    }
+}
