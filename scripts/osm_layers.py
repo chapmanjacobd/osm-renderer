@@ -344,12 +344,13 @@ COFFEE_SHOPS = _any(
     _eq("shop", "coffee"),
     _token("cuisine", ("coffee_shop",)),
 )
-BARS_PUBS = _any(
-    _in("amenity", ("bar", "pub", "biergarten")),
+BARS = _any(
+    _eq("amenity", "bar"),
     _eq("craft", "brewery"),
     _eq("microbrewery", "yes"),
     _eq("bar", "yes"),
 )
+PUBS = _in("amenity", ("pub", "biergarten"))
 FOOD_COURTS = _eq("amenity", "food_court")
 ICE_CREAM = _any(
     _eq("amenity", "ice_cream"),
@@ -863,7 +864,8 @@ _LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS: list[tuple[str, str, str, str]] = [
     ("osm_fast_food", "Fast Food", "Food & Drink", FAST_FOOD),
     ("osm_cafes", "Cafes", "Food & Drink", CAFES),
     ("osm_coffee_shops", "Coffee Shops", "Food & Drink", COFFEE_SHOPS),
-    ("osm_bars_pubs", "Bars & Pubs", "Food & Drink", BARS_PUBS),
+    ("osm_bars", "Bars", "Food & Drink", BARS),
+    ("osm_pubs", "Pubs", "Food & Drink", PUBS),
     ("osm_food_courts", "Food Courts", "Food & Drink", FOOD_COURTS),
     ("osm_ice_cream", "Ice Cream", "Food & Drink", ICE_CREAM),
     ("osm_vegetarian", "Vegetarian & Vegan", "Food & Drink", VEGETARIAN),
