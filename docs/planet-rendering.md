@@ -22,9 +22,15 @@ osmium add-locations-to-ways -i sparse_mmap_array,/tmp/index.dat \
 # 2.2 s, ~390 MB RSS; 104 MB input -> 110 MB output
 ```
 
-Do not use `dense_*` index types for extracts with sparse global node IDs:
-on Chicago it attempted an index based on the ~14 billion max node ID and was
-OOM-killed. `sparse_mmap_array` or `sparse_file_array` scales with node count.
+Do not use `dense_*` index types for regional extracts with sparse global node
+IDs: on Chicago it attempted an index based on the ~14 billion max node ID and
+was OOM-killed. `sparse_mmap_array` or `sparse_file_array` scales with node
+count. On the full planet, `sparse_*_array` uses 16 bytes/node in memory/disk
+and can exceed host RAM; use a disk-backed `dense_file_array` (8 bytes × max
+node ID) with enough scratch space:
+`osmium add-locations-to-ways -i dense_file_array,/mnt/scratch/planet-index.dat -O -o planet-located.osm.pbf planet-latest.osm.pbf`.
+The manager script selects this automatically for inputs at least 10 GiB
+(`--osmium-index` overrides it).
 
 ## Why the in-memory path does not scale to the planet
 
@@ -115,8 +121,11 @@ The script uses the standard display settings by default:
 `--score-float`. `--mode raw` renders the unrounded count reference instead.
 The download is resumable via curl and is verified against
 `planet-latest.osm.pbf.md5` when that checksum URL is available. `prepare`
-uses `osmium add-locations-to-ways -i sparse_mmap_array,...` and deletes the
-temporary index after success.
+uses `osmium add-locations-to-ways` with a disk-backed `dense_file_array`
+index for full-planet inputs (or `sparse_mmap_array` for small extracts,
+overridable with `--osmium-index`) and deletes the temporary index after
+success. Put `--work-dir` on scratch storage with room for the index, located
+PBF, tile mark spools, and outputs.
 
 ## Runtime expectations and parallelization
 
@@ -160,8 +169,9 @@ Speedups in priority order:
    sparse source.
 4. **Use fast local storage and tune parallelism.** Point `--work-dir` and the
    renderer's temporary directory at NVMe storage with room for the located
-   PBF (~100+ GB) plus tile mark spools; use `sparse_mmap_array` for the
-   node index (never `dense_*` index types). Keep enough RAM for the largest
+   PBF (~100+ GB) plus tile mark spools; use `dense_file_array` for full
+   planet input (never `dense_*` in-memory for sparse regional extracts) and
+   keep the temporary index on scratch disk. Keep enough RAM for the largest
    sparse tile (`tile-size` 8192 keeps per-layer tile rasters bounded; 16384
    quadruples that memory). Run a small regional smoke test with `--bbox` and
    one or two tiles before committing to a planet run.

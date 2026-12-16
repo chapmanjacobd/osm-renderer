@@ -124,6 +124,16 @@ class PlanetGeoTiffUnitTests(unittest.TestCase):
             Path("/tmp/.output.partial.pbf"),
         )
 
+    def test_auto_index_uses_disk_backed_dense_for_planet(self) -> None:
+        self.assertEqual(
+            self.script.default_osmium_index(90 * 1024**3),
+            "dense_file_array",
+        )
+        self.assertEqual(
+            self.script.default_osmium_index(100 * 1024**2),
+            "sparse_mmap_array",
+        )
+
     def test_score_mosaic_rejects_zero_halo(self) -> None:
         with self.assertRaises(self.script.UsageError):
             self.script.validate_render_config(

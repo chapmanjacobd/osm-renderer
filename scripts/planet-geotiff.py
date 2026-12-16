@@ -411,6 +411,12 @@ def partial_pbf_path(path: Path) -> Path:
     return path.with_name(f".{name}.partial.pbf")
 
 
+def default_osmium_index(input_size: int) -> str:
+    if input_size >= 10 * 1024**3:
+        return "dense_file_array"
+    return "sparse_mmap_array"
+
+
 def prepare_stage(args: argparse.Namespace) -> Path:
     _, planet_pbf, located_pbf = resolve_planet_paths(args)
     if not planet_pbf.is_file():
@@ -421,17 +427,23 @@ def prepare_stage(args: argparse.Namespace) -> Path:
     require_tool("osmium")
     located_pbf.parent.mkdir(parents=True, exist_ok=True)
     partial = partial_pbf_path(located_pbf)
+    index_type = args.osmium_index or default_osmium_index(planet_pbf.stat().st_size)
     index_path = args.work_dir / "planet-index.dat"
     partial.unlink(missing_ok=True)
     index_path.unlink(missing_ok=True)
-    LOGGER.info("adding LocationsOnWays to %s", planet_pbf)
+    LOGGER.info(
+        "adding LocationsOnWays to %s (%s index at %s)",
+        planet_pbf,
+        index_type,
+        index_path,
+    )
     try:
         run_command(
             [
                 "osmium",
                 "add-locations-to-ways",
                 "-i",
-                f"sparse_mmap_array,{index_path}",
+                f"{index_type},{index_path}",
                 "-O",
                 "-o",
                 str(partial),
@@ -1001,6 +1013,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="LocationsOnWays PBF path (default: WORK_DIR/planet-located.osm.pbf)",
+    )
+    parser.add_argument(
+        "--osmium-index",
+        default=None,
+        help=(
+            "osmium node-location index type, e.g. sparse_mmap_array or "
+            "dense_file_array (default: auto)"
+        ),
     )
     parser.add_argument(
         "--renderer",
