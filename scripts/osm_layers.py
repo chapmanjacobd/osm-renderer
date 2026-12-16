@@ -1193,6 +1193,24 @@ _LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS.extend(
     for name, label, tokens in RELIGION_LAYERS
 )
 
+_REMOVED_LAYER_NAMES = {
+    "osm_internet_cafes",
+    "osm_craft_window",
+    "osm_smoking_yes",
+    "osm_motorcycle_no",
+    "osm_motorcycle_parking",
+    "osm_place_quarter",
+    "osm_men_only",
+    "osm_women_only",
+    "osm_place_city",
+    "osm_foot_permit",
+}
+_LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS = [
+    entry
+    for entry in _LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS
+    if entry[0] not in _REMOVED_LAYER_NAMES
+]
+
 # Ambiguous Buildings excludes every place/use layer, including Ambiguous Shops
 # and specific shop layers. Attribute/access layers do not make a building
 # ambiguous on their own.

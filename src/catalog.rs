@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn embedded_catalog_has_all_layers() {
         let catalog = Catalog::load_embedded().unwrap();
-        assert_eq!(catalog.layers.len(), 232);
+        assert_eq!(catalog.layers.len(), 222);
         assert_eq!(catalog.layers[0].name, "osm_ambiguous_buildings");
     }
 
