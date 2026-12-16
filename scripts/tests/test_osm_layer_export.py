@@ -9,7 +9,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from osm_layers import layer_catalog_payload  # noqa: E402
+from osm_layers import layer_catalog_payload
 
 
 def test_rust_layer_catalog_matches_python_source() -> None:

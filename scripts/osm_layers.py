@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Self
 
 
 class Expr(str):
@@ -10,7 +11,7 @@ class Expr(str):
 
     node: dict[str, object]
 
-    def __new__(cls, sql: str, node: dict[str, object]) -> Expr:
+    def __new__(cls, sql: str, node: dict[str, object]) -> Self:
         instance = super().__new__(cls, sql)
         instance.node = node
         return instance
@@ -106,10 +107,13 @@ OSM_TAG_FIELDS = (
     "advertising",
     "aerodrome:type",
     "atm",
+    "artwork_type",
     "attraction",
     "bar",
     "barrier",
+    "bath:type",
     "bench",
+    "brewery",
     "bicycle",
     "bicycle_parking",
     "building",
@@ -117,10 +121,15 @@ OSM_TAG_FIELDS = (
     "bus",
     "caravans",
     "castle_type",
+    "club",
+    "construction",
     "covered",
     "craft",
     "cuisine",
     "delivery",
+    "denomination",
+    "diet:vegetarian",
+    "diet:vegan",
     "denotation",
     "diplomatic",
     "disused",
@@ -135,7 +144,10 @@ OSM_TAG_FIELDS = (
     "fireplace",
     "foot",
     "free_wifi",
+    "government",
+    "harbour:category",
     "healthcare",
+    "healthcare:speciality",
     "highway",
     "historic",
     "horse",
@@ -143,6 +155,7 @@ OSM_TAG_FIELDS = (
     "information",
     "intermittent",
     "internet_access",
+    "internet_access:fee",
     "landuse",
     "leisure",
     "male",
@@ -158,10 +171,12 @@ OSM_TAG_FIELDS = (
     "office",
     "opening_hours",
     "operator",
+    "operator:type",
     "outdoor_seating",
     "parking",
     "place",
     "power",
+    "power_supply",
     "public",
     "public_transport",
     "railway",
@@ -170,14 +185,20 @@ OSM_TAG_FIELDS = (
     "reservation",
     "residential",
     "ruins",
+    "sanitary_dump_station",
     "seasonal",
+    "second_hand",
     "service",
+    "shelter",
+    "shelter_type",
     "shop",
     "smoking",
     "sport",
     "takeaway",
+    "tents",
     "toilets",
     "tourism",
+    "tower:type",
     "vegetarian",
     "vegan",
     "vehicle",
@@ -224,7 +245,16 @@ OFFICES = _any(
 )
 
 SCHOOLS = _any(
-    _in("amenity", ("school", "kindergarten", "music_school", "language_school")),
+    _in(
+        "amenity",
+        (
+            "school",
+            "kindergarten",
+            "music_school",
+            "language_school",
+            "driving_school",
+        ),
+    ),
     _in("building", ("school", "kindergarten")),
 )
 
@@ -236,7 +266,9 @@ HIGHER_EDUCATION = _any(
 HOSPITALS = _any(
     _in("amenity", ("hospital", "clinic", "doctors")),
     _eq("building", "hospital"),
-    _in("healthcare", ("hospital", "clinic", "doctor", "centre")),
+    _present("healthcare"),
+    _present("healthcare_speciality"),
+    _eq("government", "healthcare"),
 )
 
 DENTISTS = _any(_eq("amenity", "dentist"), _eq("healthcare", "dentist"))
@@ -254,6 +286,7 @@ WORSHIP = _any(
         ("church", "chapel", "mosque", "synagogue", "temple", "cathedral"),
     ),
     _present("religion"),
+    _present("denomination"),
 )
 
 RELIGION_LAYERS = (
@@ -270,10 +303,16 @@ HOTELS = _any(
 )
 
 INDUSTRIAL = _any(
-    _eq("landuse", "industrial"),
+    _in("landuse", ("industrial", "landfill", "quarry")),
     _token("building", ("industrial", "manufacture", "factory")),
     _present("industrial"),
-    _eq("man_made", "works"),
+    _in(
+        "man_made",
+        ("works", "water_works", "wastewater_plant", "crane", "mineshaft"),
+    ),
+    _in("amenity", ("waste_disposal", "waste_transfer_station")),
+    _eq("sanitary_dump_station", "yes"),
+    _eq("harbour_category", "industrial"),
 )
 
 COMMERCIAL_AREAS = _any(
@@ -289,6 +328,7 @@ RETAIL_AREAS = _any(
 CONSTRUCTION = _any(
     _eq("building", "construction"),
     _eq("landuse", "construction"),
+    _present("construction"),
 )
 
 GARAGES_SHEDS = _token(
@@ -330,7 +370,7 @@ FORTS_GATES = _any(
 )
 
 RUINS = _any(
-    _eq("historic", "ruins"),
+    _in("historic", ("ruins", "yes", "building")),
     _eq("ruins", "yes"),
     _eq("ruins", "building"),
     _token("building", ("ruins",)),
@@ -387,9 +427,12 @@ COFFEE_SHOPS = _any(
 BARS = _any(
     _eq("amenity", "bar"),
     _eq("craft", "brewery"),
+    _eq("brewery", "yes"),
     _eq("microbrewery", "yes"),
     _eq("bar", "yes"),
+    _eq("club", "yes"),
 )
+NIGHTCLUBS = _in("amenity", ("nightclub", "stripclub"))
 PUBS = _in("amenity", ("pub", "biergarten"))
 FOOD_COURTS = _eq("amenity", "food_court")
 ICE_CREAM = _any(
@@ -444,6 +487,8 @@ AMBIGUOUS_RESTAURANTS = _all(
 )
 
 VEGETARIAN = _any(
+    _in("diet_vegetarian", ("yes", "only", "ONLY")),
+    _in("diet_vegan", ("yes", "only", "ONLY")),
     _in("vegetarian", ("yes", "only")),
     _in("vegan", ("yes", "only")),
 )
@@ -486,10 +531,33 @@ GAS_STATIONS = _any(
 )
 LAUNDRY = _eq("shop", "laundry")
 MALLS = _in("shop", ("mall", "department_store"))
+FASHION_BEAUTY = _in(
+    "shop",
+    (
+        "clothes",
+        "fashion",
+        "fashion_accessories",
+        "boutique",
+        "shoes",
+        "tailor",
+        "leather",
+        "bag",
+        "jewelry",
+        "jewellery",
+        "watches",
+        "beauty",
+        "cosmetics",
+        "perfumery",
+        "hairdresser",
+    ),
+)
 MASSAGE = _eq("shop", "massage")
 OUTDOOR_SHOPS = _eq("shop", "outdoor")
 PAINT_SHOPS = _eq("shop", "paint")
-SECONDHAND = _in("shop", ("second_hand", "antiques", "charity"))
+SECONDHAND = _any(
+    _in("shop", ("second_hand", "antiques", "charity")),
+    _not_in("second_hand", ("no",)),
+)
 PAWNBROKERS = _in(
     "shop",
     ("pawnbroker", "money_lender", "storage_rental", "lottery"),
@@ -523,6 +591,7 @@ ART_GALLERIES = _any(
     _eq("amenity", "arts_centre"),
     _in("tourism", ("gallery", "artwork")),
     _eq("shop", "art"),
+    _present("artwork_type"),
 )
 
 SPECIFIC_SHOP_PREDICATES = _any(
@@ -538,6 +607,7 @@ SPECIFIC_SHOP_PREDICATES = _any(
     GAS_STATIONS,
     LAUNDRY,
     MALLS,
+    FASHION_BEAUTY,
     MASSAGE,
     OUTDOOR_SHOPS,
     PAINT_SHOPS,
@@ -564,7 +634,11 @@ AMBIGUOUS_SHOPS = _all(
 ATMS = _any(_eq("amenity", "atm"), _eq("atm", "yes"))
 BANKS = _eq("amenity", "bank")
 BENCHES = _any(_eq("amenity", "bench"), _eq("bench", "yes"))
-TOILETS = _eq("amenity", "toilets")
+TOILETS = _any(
+    _eq("amenity", "toilets"),
+    _eq("building", "toilets"),
+    _eq("toilets", "yes"),
+)
 CUSTOMER_TOILETS = _all(TOILETS, _eq("access", "customers"))
 NO_TOILETS = _eq("toilets", "no")
 DRINKING_WATER = _any(
@@ -573,7 +647,10 @@ DRINKING_WATER = _any(
 )
 NO_DRINKING_WATER = _eq("drinking_water", "no")
 SHOWERS = _eq("amenity", "shower")
-PUBLIC_BATHS = _eq("amenity", "public_bath")
+PUBLIC_BATHS = _any(
+    _eq("amenity", "public_bath"),
+    _present("bath_type"),
+)
 SAUNA_SPRINGS = _any(
     _eq("leisure", "sauna"),
     _in("natural", ("hot_spring", "spring")),
@@ -590,11 +667,12 @@ EVENTS_VENUES = _in(
         "exhibition_centre",
     ),
 )
-MUSEUMS = _any(_eq("tourism", "museum"), _eq("museum", "yes"))
+MUSEUMS = _any(_eq("tourism", "museum"), _present("museum"))
 AQUARIUMS = _eq("tourism", "aquarium")
 THEME_PARKS = _any(
-    _in("tourism", ("theme_park", "zoo")),
+    _in("tourism", ("theme_park", "zoo", "attraction")),
     _present("attraction"),
+    _eq("leisure", "amusement_arcade"),
 )
 VIEWPOINTS = _eq("tourism", "viewpoint")
 TOURIST_INFO = _any(
@@ -606,6 +684,7 @@ FREE_WIFI = _any(
     _in("internet_access", ("wlan", "yes")),
     _in("wifi", ("free", "yes")),
     _eq("free_wifi", "yes"),
+    _eq("internet_access_fee", "no"),
 )
 FIREPITS_BBQ = _any(
     _eq("fireplace", "yes"),
@@ -619,19 +698,22 @@ OUTDOOR_SEATING = _any(
 PETS = PET_STUFF
 POLICE = _eq("amenity", "police")
 EMERGENCY = _any(
-    _present("emergency"),
+    _not_in("emergency", ("no",)),
     _eq("amenity", "fire_station"),
 )
-COMMUNITY_ORGS = _eq("operator", "community")
+COMMUNITY_ORGS = _any(
+    _in("operator_type", ("community", "public", "private_non_profit")),
+    _eq("operator", "community"),
+)
 EMBASSIES = _any(
     _eq("office", "diplomatic"),
-    _in("diplomatic", ("embassy", "consulate")),
+    _in("diplomatic", ("embassy", "consulate", "honorary_consulate")),
 )
 ADVERTISING = _any(
     _present("advertising"),
     _eq("man_made", "advertising"),
 )
-POWER = _present("power")
+POWER = _any(_present("power"), _present("power_supply"))
 AMBIGUOUS_MAN_MADE = _eq("man_made", "yes")
 WINDMILLS = _eq("man_made", "windmill")
 TOWERS = _in(
@@ -649,7 +731,7 @@ TOWERS = _in(
 )
 BARRIERS = _present("barrier")
 PUBLIC_ACCESS = _any(_eq("access", "public"), _eq("public", "yes"))
-COVERED = _eq("covered", "yes")
+COVERED = _not_in("covered", ("no",))
 UNCOVERED = _eq("covered", "no")
 SMOKING_YES = _eq("smoking", "yes")
 SMOKING_OUTSIDE = _eq("smoking", "outside")
@@ -659,7 +741,10 @@ RESERVATIONS = _in("reservation", ("yes", "recommended", "accepted"))
 RESERVATION_REQUIRED = _eq("reservation", "required")
 OPEN_24_7 = _eq("opening_hours", "24/7")
 OPEN_SUNRISE_SUNSET = _eq("opening_hours", "sunrise-sunset")
-SEASONAL = _any(_eq("seasonal", "yes"), _eq("intermittent", "yes"))
+SEASONAL = _any(
+    _not_in("seasonal", ("no",)),
+    _eq("intermittent", "yes"),
+)
 DRIVE_THROUGH = _any(
     _eq("drive_through", "yes"),
     _eq("drive_in", "yes"),
@@ -713,6 +798,7 @@ WATER = _any(
     _in("natural", ("water", "bay", "strait")),
     _in("landuse", ("reservoir", "basin")),
     _present("water"),
+    _eq("amenity", "watering_place"),
 )
 TREES = _any(
     _in("natural", ("tree", "tree_row")),
@@ -742,9 +828,19 @@ NATURAL_FEATURES = _in(
         "shingle",
     ),
 )
-CAMPING = _in(
-    "tourism",
-    ("camp_site", "camp_pitch", "alpine_hut", "wilderness_hut"),
+CAMPING = _any(
+    _in(
+        "tourism",
+        (
+            "camp_site",
+            "camp_pitch",
+            "alpine_hut",
+            "wilderness_hut",
+            "picnic_site",
+        ),
+    ),
+    _in("building", ("hut", "cabin")),
+    _eq("tents", "yes"),
 )
 CARAVAN_SITES = _any(
     _eq("tourism", "caravan_site"),
@@ -754,9 +850,18 @@ FISHING = _any(_eq("leisure", "fishing"), _eq("shop", "fishing"))
 WILDLIFE_HIDES = _any(
     _in("leisure", ("wildlife_hide", "bird_hide")),
     _eq("amenity", "hunting_stand"),
+    _eq("tower_type", "observation"),
 )
 
-SPORTS_CENTER = _in("leisure", ("sports_centre", "sports_hall"))
+SPORTS_CENTER = _any(
+    _in(
+        "leisure",
+        ("sports_centre", "sports_hall", "fitness_station", "fitness_centre", "track"),
+    ),
+    _eq("shop", "sports"),
+    _eq("club", "sport"),
+    _token("sport", ("athletics", "gymnastics", "multi", "fitness", "running")),
+)
 STADIUMS = _eq("leisure", "stadium")
 SWIMMING_POOLS = _any(
     _eq("leisure", "swimming_pool"),
@@ -822,7 +927,10 @@ BUSES = _any(
     _eq("highway", "bus_stop"),
     _eq("bus", "yes"),
 )
-PUBLIC_TRANSPORT = _present("public_transport")
+PUBLIC_TRANSPORT = _any(
+    _present("public_transport"),
+    _eq("shelter_type", "public_transport"),
+)
 FERRIES = _any(
     _eq("amenity", "ferry_terminal"),
     _eq("ferry", "yes"),
@@ -906,6 +1014,7 @@ _LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS: list[tuple[str, str, str, str]] = [
     ("osm_coffee_shops", "Coffee Shops", "Food & Drink", COFFEE_SHOPS),
     ("osm_bars", "Bars", "Food & Drink", BARS),
     ("osm_pubs", "Pubs", "Food & Drink", PUBS),
+    ("osm_nightclubs", "Nightclubs", "Food & Drink", NIGHTCLUBS),
     ("osm_food_courts", "Food Courts", "Food & Drink", FOOD_COURTS),
     ("osm_ice_cream", "Ice Cream", "Food & Drink", ICE_CREAM),
     ("osm_vegetarian", "Vegetarian & Vegan", "Food & Drink", VEGETARIAN),
@@ -922,6 +1031,7 @@ _LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS: list[tuple[str, str, str, str]] = [
     ("osm_gas_stations", "Gas Stations", "Transport", GAS_STATIONS),
     ("osm_laundry", "Laundry", "Shops", LAUNDRY),
     ("osm_malls", "Malls & Department Stores", "Shops", MALLS),
+    ("osm_fashion_beauty", "Fashion & Beauty Shops", "Shops", FASHION_BEAUTY),
     ("osm_massage", "Massage", "Shops", MASSAGE),
     ("osm_outdoor_shops", "Outdoor Shops", "Shops", OUTDOOR_SHOPS),
     ("osm_paint_shops", "Paint Shops", "Shops", PAINT_SHOPS),
@@ -1177,7 +1287,9 @@ _LAYER_DEFS_BEFORE_AMBIGUOUS_BUILDINGS.extend(
         name,
         label,
         "Food & Drink",
-        _token("cuisine", tokens),
+        _any(_token("cuisine", tokens), _eq("shop", "seafood"))
+        if name == "osm_cuisine_seafood"
+        else _token("cuisine", tokens),
     )
     for name, label, tokens in CUISINE_SPECS
 )

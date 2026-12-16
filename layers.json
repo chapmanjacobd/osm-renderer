@@ -78,7 +78,8 @@
                         "school",
                         "kindergarten",
                         "music_school",
-                        "language_school"
+                        "language_school",
+                        "driving_school"
                       ]
                     },
                     {
@@ -131,13 +132,16 @@
                     },
                     {
                       "column": "healthcare",
-                      "op": "in",
-                      "values": [
-                        "hospital",
-                        "clinic",
-                        "doctor",
-                        "centre"
-                      ]
+                      "op": "present"
+                    },
+                    {
+                      "column": "healthcare_speciality",
+                      "op": "present"
+                    },
+                    {
+                      "column": "government",
+                      "op": "eq",
+                      "value": "healthcare"
                     }
                   ],
                   "op": "any"
@@ -199,6 +203,10 @@
                     {
                       "column": "religion",
                       "op": "present"
+                    },
+                    {
+                      "column": "denomination",
+                      "op": "present"
                     }
                   ],
                   "op": "any"
@@ -228,8 +236,12 @@
                   "args": [
                     {
                       "column": "landuse",
-                      "op": "eq",
-                      "value": "industrial"
+                      "op": "in",
+                      "values": [
+                        "industrial",
+                        "landfill",
+                        "quarry"
+                      ]
                     },
                     {
                       "column": "building",
@@ -246,8 +258,32 @@
                     },
                     {
                       "column": "man_made",
+                      "op": "in",
+                      "values": [
+                        "works",
+                        "water_works",
+                        "wastewater_plant",
+                        "crane",
+                        "mineshaft"
+                      ]
+                    },
+                    {
+                      "column": "amenity",
+                      "op": "in",
+                      "values": [
+                        "waste_disposal",
+                        "waste_transfer_station"
+                      ]
+                    },
+                    {
+                      "column": "sanitary_dump_station",
                       "op": "eq",
-                      "value": "works"
+                      "value": "yes"
+                    },
+                    {
+                      "column": "harbour_category",
+                      "op": "eq",
+                      "value": "industrial"
                     }
                   ],
                   "op": "any"
@@ -297,6 +333,10 @@
                       "column": "landuse",
                       "op": "eq",
                       "value": "construction"
+                    },
+                    {
+                      "column": "construction",
+                      "op": "present"
                     }
                   ],
                   "op": "any"
@@ -404,8 +444,12 @@
                   "args": [
                     {
                       "column": "historic",
-                      "op": "eq",
-                      "value": "ruins"
+                      "op": "in",
+                      "values": [
+                        "ruins",
+                        "yes",
+                        "building"
+                      ]
                     },
                     {
                       "column": "ruins",
@@ -546,12 +590,22 @@
                       "value": "brewery"
                     },
                     {
+                      "column": "brewery",
+                      "op": "eq",
+                      "value": "yes"
+                    },
+                    {
                       "column": "microbrewery",
                       "op": "eq",
                       "value": "yes"
                     },
                     {
                       "column": "bar",
+                      "op": "eq",
+                      "value": "yes"
+                    },
+                    {
+                      "column": "club",
                       "op": "eq",
                       "value": "yes"
                     }
@@ -564,6 +618,14 @@
                   "values": [
                     "pub",
                     "biergarten"
+                  ]
+                },
+                {
+                  "column": "amenity",
+                  "op": "in",
+                  "values": [
+                    "nightclub",
+                    "stripclub"
                   ]
                 },
                 {
@@ -595,6 +657,24 @@
                 },
                 {
                   "args": [
+                    {
+                      "column": "diet_vegetarian",
+                      "op": "in",
+                      "values": [
+                        "yes",
+                        "only",
+                        "ONLY"
+                      ]
+                    },
+                    {
+                      "column": "diet_vegan",
+                      "op": "in",
+                      "values": [
+                        "yes",
+                        "only",
+                        "ONLY"
+                      ]
+                    },
                     {
                       "column": "vegetarian",
                       "op": "in",
@@ -774,6 +854,27 @@
                           },
                           {
                             "column": "shop",
+                            "op": "in",
+                            "values": [
+                              "clothes",
+                              "fashion",
+                              "fashion_accessories",
+                              "boutique",
+                              "shoes",
+                              "tailor",
+                              "leather",
+                              "bag",
+                              "jewelry",
+                              "jewellery",
+                              "watches",
+                              "beauty",
+                              "cosmetics",
+                              "perfumery",
+                              "hairdresser"
+                            ]
+                          },
+                          {
+                            "column": "shop",
                             "op": "eq",
                             "value": "massage"
                           },
@@ -788,13 +889,25 @@
                             "value": "paint"
                           },
                           {
-                            "column": "shop",
-                            "op": "in",
-                            "values": [
-                              "second_hand",
-                              "antiques",
-                              "charity"
-                            ]
+                            "args": [
+                              {
+                                "column": "shop",
+                                "op": "in",
+                                "values": [
+                                  "second_hand",
+                                  "antiques",
+                                  "charity"
+                                ]
+                              },
+                              {
+                                "column": "second_hand",
+                                "op": "not_in",
+                                "values": [
+                                  "no"
+                                ]
+                              }
+                            ],
+                            "op": "any"
                           },
                           {
                             "column": "shop",
@@ -940,6 +1053,10 @@
                                 "column": "shop",
                                 "op": "eq",
                                 "value": "art"
+                              },
+                              {
+                                "column": "artwork_type",
+                                "op": "present"
                               }
                             ],
                             "op": "any"
@@ -1108,6 +1225,27 @@
                 },
                 {
                   "column": "shop",
+                  "op": "in",
+                  "values": [
+                    "clothes",
+                    "fashion",
+                    "fashion_accessories",
+                    "boutique",
+                    "shoes",
+                    "tailor",
+                    "leather",
+                    "bag",
+                    "jewelry",
+                    "jewellery",
+                    "watches",
+                    "beauty",
+                    "cosmetics",
+                    "perfumery",
+                    "hairdresser"
+                  ]
+                },
+                {
+                  "column": "shop",
                   "op": "eq",
                   "value": "massage"
                 },
@@ -1122,13 +1260,25 @@
                   "value": "paint"
                 },
                 {
-                  "column": "shop",
-                  "op": "in",
-                  "values": [
-                    "second_hand",
-                    "antiques",
-                    "charity"
-                  ]
+                  "args": [
+                    {
+                      "column": "shop",
+                      "op": "in",
+                      "values": [
+                        "second_hand",
+                        "antiques",
+                        "charity"
+                      ]
+                    },
+                    {
+                      "column": "second_hand",
+                      "op": "not_in",
+                      "values": [
+                        "no"
+                      ]
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "column": "shop",
@@ -1274,6 +1424,10 @@
                       "column": "shop",
                       "op": "eq",
                       "value": "art"
+                    },
+                    {
+                      "column": "artwork_type",
+                      "op": "present"
                     }
                   ],
                   "op": "any"
@@ -1314,16 +1468,46 @@
                   "op": "any"
                 },
                 {
-                  "column": "amenity",
-                  "op": "eq",
-                  "value": "toilets"
-                },
-                {
                   "args": [
                     {
                       "column": "amenity",
                       "op": "eq",
                       "value": "toilets"
+                    },
+                    {
+                      "column": "building",
+                      "op": "eq",
+                      "value": "toilets"
+                    },
+                    {
+                      "column": "toilets",
+                      "op": "eq",
+                      "value": "yes"
+                    }
+                  ],
+                  "op": "any"
+                },
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "column": "amenity",
+                          "op": "eq",
+                          "value": "toilets"
+                        },
+                        {
+                          "column": "building",
+                          "op": "eq",
+                          "value": "toilets"
+                        },
+                        {
+                          "column": "toilets",
+                          "op": "eq",
+                          "value": "yes"
+                        }
+                      ],
+                      "op": "any"
                     },
                     {
                       "column": "access",
@@ -1364,9 +1548,18 @@
                   "value": "shower"
                 },
                 {
-                  "column": "amenity",
-                  "op": "eq",
-                  "value": "public_bath"
+                  "args": [
+                    {
+                      "column": "amenity",
+                      "op": "eq",
+                      "value": "public_bath"
+                    },
+                    {
+                      "column": "bath_type",
+                      "op": "present"
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "args": [
@@ -1415,8 +1608,7 @@
                     },
                     {
                       "column": "museum",
-                      "op": "eq",
-                      "value": "yes"
+                      "op": "present"
                     }
                   ],
                   "op": "any"
@@ -1433,12 +1625,18 @@
                       "op": "in",
                       "values": [
                         "theme_park",
-                        "zoo"
+                        "zoo",
+                        "attraction"
                       ]
                     },
                     {
                       "column": "attraction",
                       "op": "present"
+                    },
+                    {
+                      "column": "leisure",
+                      "op": "eq",
+                      "value": "amusement_arcade"
                     }
                   ],
                   "op": "any"
@@ -1489,6 +1687,11 @@
                       "column": "free_wifi",
                       "op": "eq",
                       "value": "yes"
+                    },
+                    {
+                      "column": "internet_access_fee",
+                      "op": "eq",
+                      "value": "no"
                     }
                   ],
                   "op": "any"
@@ -1546,7 +1749,10 @@
                   "args": [
                     {
                       "column": "emergency",
-                      "op": "present"
+                      "op": "not_in",
+                      "values": [
+                        "no"
+                      ]
                     },
                     {
                       "column": "amenity",
@@ -1557,9 +1763,23 @@
                   "op": "any"
                 },
                 {
-                  "column": "operator",
-                  "op": "eq",
-                  "value": "community"
+                  "args": [
+                    {
+                      "column": "operator_type",
+                      "op": "in",
+                      "values": [
+                        "community",
+                        "public",
+                        "private_non_profit"
+                      ]
+                    },
+                    {
+                      "column": "operator",
+                      "op": "eq",
+                      "value": "community"
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "args": [
@@ -1573,7 +1793,8 @@
                       "op": "in",
                       "values": [
                         "embassy",
-                        "consulate"
+                        "consulate",
+                        "honorary_consulate"
                       ]
                     }
                   ],
@@ -1594,8 +1815,17 @@
                   "op": "any"
                 },
                 {
-                  "column": "power",
-                  "op": "present"
+                  "args": [
+                    {
+                      "column": "power",
+                      "op": "present"
+                    },
+                    {
+                      "column": "power_supply",
+                      "op": "present"
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "column": "man_made",
@@ -1706,6 +1936,11 @@
                     {
                       "column": "water",
                       "op": "present"
+                    },
+                    {
+                      "column": "amenity",
+                      "op": "eq",
+                      "value": "watering_place"
                     }
                   ],
                   "op": "any"
@@ -1768,14 +2003,33 @@
                   ]
                 },
                 {
-                  "column": "tourism",
-                  "op": "in",
-                  "values": [
-                    "camp_site",
-                    "camp_pitch",
-                    "alpine_hut",
-                    "wilderness_hut"
-                  ]
+                  "args": [
+                    {
+                      "column": "tourism",
+                      "op": "in",
+                      "values": [
+                        "camp_site",
+                        "camp_pitch",
+                        "alpine_hut",
+                        "wilderness_hut",
+                        "picnic_site"
+                      ]
+                    },
+                    {
+                      "column": "building",
+                      "op": "in",
+                      "values": [
+                        "hut",
+                        "cabin"
+                      ]
+                    },
+                    {
+                      "column": "tents",
+                      "op": "eq",
+                      "value": "yes"
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "args": [
@@ -1821,17 +2075,51 @@
                       "column": "amenity",
                       "op": "eq",
                       "value": "hunting_stand"
+                    },
+                    {
+                      "column": "tower_type",
+                      "op": "eq",
+                      "value": "observation"
                     }
                   ],
                   "op": "any"
                 },
                 {
-                  "column": "leisure",
-                  "op": "in",
-                  "values": [
-                    "sports_centre",
-                    "sports_hall"
-                  ]
+                  "args": [
+                    {
+                      "column": "leisure",
+                      "op": "in",
+                      "values": [
+                        "sports_centre",
+                        "sports_hall",
+                        "fitness_station",
+                        "fitness_centre",
+                        "track"
+                      ]
+                    },
+                    {
+                      "column": "shop",
+                      "op": "eq",
+                      "value": "sports"
+                    },
+                    {
+                      "column": "club",
+                      "op": "eq",
+                      "value": "sport"
+                    },
+                    {
+                      "column": "sport",
+                      "op": "token",
+                      "values": [
+                        "athletics",
+                        "gymnastics",
+                        "multi",
+                        "fitness",
+                        "running"
+                      ]
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "column": "leisure",
@@ -2134,8 +2422,18 @@
                   "op": "any"
                 },
                 {
-                  "column": "public_transport",
-                  "op": "present"
+                  "args": [
+                    {
+                      "column": "public_transport",
+                      "op": "present"
+                    },
+                    {
+                      "column": "shelter_type",
+                      "op": "eq",
+                      "value": "public_transport"
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "args": [
@@ -2446,11 +2744,21 @@
                   ]
                 },
                 {
-                  "column": "cuisine",
-                  "op": "token",
-                  "values": [
-                    "seafood"
-                  ]
+                  "args": [
+                    {
+                      "column": "cuisine",
+                      "op": "token",
+                      "values": [
+                        "seafood"
+                      ]
+                    },
+                    {
+                      "column": "shop",
+                      "op": "eq",
+                      "value": "seafood"
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "column": "cuisine",
@@ -2542,7 +2850,7 @@
       },
       "label": "Ambiguous Buildings",
       "name": "osm_ambiguous_buildings",
-      "where": "(COALESCE((COALESCE((building IS NOT NULL AND building <> ''), 0)), 0) AND COALESCE(((NOT COALESCE(((COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',residential,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',apartments,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',detached,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',semidetached_house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',terrace,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',dormitory,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',bungalow,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',villa,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cabin,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',static_caravan,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',barracks,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',houseboat,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',stilt_house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',farmhouse,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',ger,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',trullo,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',duplex,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',townhouse,') > 0), 0)), 0) OR COALESCE((COALESCE((residential IS NOT NULL AND residential <> ''), 0)), 0) OR COALESCE((COALESCE(landuse = 'residential', 0)), 0) OR COALESCE((COALESCE(tourism = 'apartment', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(building = 'office', 0)), 0) OR COALESCE((COALESCE((office IS NOT NULL AND office <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('school', 'kindergarten', 'music_school', 'language_school'), 0)), 0) OR COALESCE((COALESCE(building IN ('school', 'kindergarten'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('college', 'university'), 0)), 0) OR COALESCE((COALESCE(building IN ('college', 'university'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('hospital', 'clinic', 'doctors'), 0)), 0) OR COALESCE((COALESCE(building = 'hospital', 0)), 0) OR COALESCE((COALESCE(healthcare IN ('hospital', 'clinic', 'doctor', 'centre'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'dentist', 0)), 0) OR COALESCE((COALESCE(healthcare = 'dentist', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'pharmacy', 0)), 0) OR COALESCE((COALESCE(healthcare = 'pharmacy', 0)), 0) OR COALESCE((COALESCE(shop = 'chemist', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'place_of_worship', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',church,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',chapel,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',mosque,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',synagogue,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',temple,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cathedral,') > 0), 0)), 0) OR COALESCE((COALESCE((religion IS NOT NULL AND religion <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(building = 'hotel', 0)), 0) OR COALESCE((COALESCE(tourism IN ('hotel', 'motel', 'hostel', 'guest_house', 'chalet'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(landuse = 'industrial', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',industrial,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',manufacture,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',factory,') > 0), 0)), 0) OR COALESCE((COALESCE((industrial IS NOT NULL AND industrial <> ''), 0)), 0) OR COALESCE((COALESCE(man_made = 'works', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(landuse = 'commercial', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',commercial,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(landuse = 'retail', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',retail,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(building = 'construction', 0)), 0) OR COALESCE((COALESCE(landuse = 'construction', 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',garage,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',garages,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',shed,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',carport,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',outbuilding,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',barn,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cowshed,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',stable,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',farm_auxiliary,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',greenhouse,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',allotment_house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',boathouse,') > 0), 0)), 0) OR COALESCE((COALESCE(building = 'roof', 0)), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',bunker,') > 0), 0)), 0) OR COALESCE((COALESCE(military = 'bunker', 0)), 0) OR COALESCE((COALESCE(historic = 'bunker', 0)), 0) OR COALESCE((COALESCE(ruins = 'bunker', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(historic IN ('castle', 'manor', 'palace'), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',castle,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',palace,') > 0), 0)), 0) OR COALESCE((COALESCE((castle_type IS NOT NULL AND castle_type <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(historic IN ('fort', 'fortress', 'city_gate', 'citywalls'), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',fort,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',city_gate,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(historic = 'ruins', 0)), 0) OR COALESCE((COALESCE(ruins = 'yes', 0)), 0) OR COALESCE((COALESCE(ruins = 'building', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',ruins,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(historic IN ('monument', 'memorial', 'archaeological_site', 'wayside_cross', 'wayside_shrine', 'tomb', 'boundary_stone'), 0)), 0) OR COALESCE((COALESCE((historic IS NOT NULL AND historic <> ''), 0)), 0) OR COALESCE(((COALESCE((COALESCE(abandoned = 'yes', 0)), 0) OR COALESCE((COALESCE(building = 'abandoned', 0)), 0) OR COALESCE((COALESCE(disused = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'restaurant', 0)), 0) OR COALESCE((COALESCE(restaurant = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE(((COALESCE((COALESCE(amenity = 'restaurant', 0)), 0) OR COALESCE((COALESCE(restaurant = 'yes', 0)), 0))), 0) AND COALESCE(((NOT COALESCE((COALESCE((cuisine IS NOT NULL AND cuisine <> ''), 0)), 0))), 0))), 0) OR COALESCE((COALESCE(amenity = 'fast_food', 0)), 0) OR COALESCE((COALESCE(amenity = 'cafe', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'coffee', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',coffee_shop,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'bar', 0)), 0) OR COALESCE((COALESCE(craft = 'brewery', 0)), 0) OR COALESCE((COALESCE(microbrewery = 'yes', 0)), 0) OR COALESCE((COALESCE(bar = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(amenity IN ('pub', 'biergarten'), 0)), 0) OR COALESCE((COALESCE(amenity = 'food_court', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ice_cream', 0)), 0) OR COALESCE((COALESCE(shop = 'ice_cream', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',ice_cream,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(vegetarian IN ('yes', 'only'), 0)), 0) OR COALESCE((COALESCE(vegan IN ('yes', 'only'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((shop IS NOT NULL AND shop <> ''), 0)), 0) AND COALESCE(((NOT COALESCE(((COALESCE(((COALESCE((COALESCE(shop IN ('bakery', 'pastry', 'confectionery'), 0)), 0) OR COALESCE((COALESCE(craft IN ('bakery', 'confectionery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'beverages', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',juice,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('butcher', 'dairy'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'coffee', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',coffee_shop,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('convenience', 'general', 'kiosk', 'supermarket', 'greengrocer', 'copyshop'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'deli', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sandwich,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'dry_cleaning', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('fabric', 'craft'), 0)), 0) OR COALESCE((COALESCE(craft = 'handicraft', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'florist', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'gas', 0)), 0) OR COALESCE((COALESCE(amenity = 'fuel', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'laundry', 0)), 0) OR COALESCE((COALESCE(shop IN ('mall', 'department_store'), 0)), 0) OR COALESCE((COALESCE(shop = 'massage', 0)), 0) OR COALESCE((COALESCE(shop = 'outdoor', 0)), 0) OR COALESCE((COALESCE(shop = 'paint', 0)), 0) OR COALESCE((COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)), 0) OR COALESCE((COALESCE(shop IN ('pawnbroker', 'money_lender', 'storage_rental', 'lottery'), 0)), 0) OR COALESCE((COALESCE(shop = 'tattoo', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'travel_agency', 0)), 0) OR COALESCE((COALESCE(office = 'travel_agent', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('wine', 'alcohol'), 0)), 0) OR COALESCE((COALESCE(craft = 'winery', 0)), 0) OR COALESCE((COALESCE(tourism = 'winery', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('pet', 'pet_grooming'), 0)), 0) OR COALESCE((COALESCE(leisure = 'dog_park', 0)), 0) OR COALESCE((COALESCE(dog = 'yes', 0)), 0) OR COALESCE((COALESCE(amenity = 'veterinary', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'farm', 0)), 0) OR COALESCE((COALESCE(place = 'farm', 0)), 0) OR COALESCE((COALESCE(landuse IN ('farmland', 'farmyard', 'orchard', 'vineyard'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'library', 0)), 0) OR COALESCE((COALESCE(shop IN ('books', 'bookshop', 'stationery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ice_cream', 0)), 0) OR COALESCE((COALESCE(shop = 'ice_cream', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',ice_cream,') > 0), 0)), 0))), 0))), 0))), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('bakery', 'pastry', 'confectionery'), 0)), 0) OR COALESCE((COALESCE(craft IN ('bakery', 'confectionery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'beverages', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',juice,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('butcher', 'dairy'), 0)), 0) OR COALESCE((COALESCE(shop IN ('convenience', 'general', 'kiosk', 'supermarket', 'greengrocer', 'copyshop'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'deli', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sandwich,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'dry_cleaning', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('fabric', 'craft'), 0)), 0) OR COALESCE((COALESCE(craft = 'handicraft', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'florist', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'gas', 0)), 0) OR COALESCE((COALESCE(amenity = 'fuel', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'laundry', 0)), 0) OR COALESCE((COALESCE(shop IN ('mall', 'department_store'), 0)), 0) OR COALESCE((COALESCE(shop = 'massage', 0)), 0) OR COALESCE((COALESCE(shop = 'outdoor', 0)), 0) OR COALESCE((COALESCE(shop = 'paint', 0)), 0) OR COALESCE((COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)), 0) OR COALESCE((COALESCE(shop IN ('pawnbroker', 'money_lender', 'storage_rental', 'lottery'), 0)), 0) OR COALESCE((COALESCE(shop = 'tattoo', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'travel_agency', 0)), 0) OR COALESCE((COALESCE(office = 'travel_agent', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('wine', 'alcohol'), 0)), 0) OR COALESCE((COALESCE(craft = 'winery', 0)), 0) OR COALESCE((COALESCE(tourism = 'winery', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('pet', 'pet_grooming'), 0)), 0) OR COALESCE((COALESCE(leisure = 'dog_park', 0)), 0) OR COALESCE((COALESCE(dog = 'yes', 0)), 0) OR COALESCE((COALESCE(amenity = 'veterinary', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'farm', 0)), 0) OR COALESCE((COALESCE(place = 'farm', 0)), 0) OR COALESCE((COALESCE(landuse IN ('farmland', 'farmyard', 'orchard', 'vineyard'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'library', 0)), 0) OR COALESCE((COALESCE(shop IN ('books', 'bookshop', 'stationery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'atm', 0)), 0) OR COALESCE((COALESCE(atm = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(amenity = 'bank', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'bench', 0)), 0) OR COALESCE((COALESCE(bench = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(amenity = 'toilets', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'toilets', 0)), 0) AND COALESCE((COALESCE(access = 'customers', 0)), 0))), 0) OR COALESCE((COALESCE(toilets = 'no', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'drinking_water', 0)), 0) OR COALESCE((COALESCE(drinking_water = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(drinking_water = 'no', 0)), 0) OR COALESCE((COALESCE(amenity = 'shower', 0)), 0) OR COALESCE((COALESCE(amenity = 'public_bath', 0)), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'sauna', 0)), 0) OR COALESCE((COALESCE(natural IN ('hot_spring', 'spring'), 0)), 0))), 0) OR COALESCE((COALESCE(amenity = 'cinema', 0)), 0) OR COALESCE((COALESCE(amenity = 'casino', 0)), 0) OR COALESCE((COALESCE(amenity IN ('events_venue', 'community_centre', 'conference_centre', 'exhibition_centre'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism = 'museum', 0)), 0) OR COALESCE((COALESCE(museum = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(tourism = 'aquarium', 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism IN ('theme_park', 'zoo'), 0)), 0) OR COALESCE((COALESCE((attraction IS NOT NULL AND attraction <> ''), 0)), 0))), 0) OR COALESCE((COALESCE(tourism = 'viewpoint', 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism = 'information', 0)), 0) OR COALESCE((COALESCE((information IS NOT NULL AND information <> ''), 0)), 0))), 0) OR COALESCE((COALESCE(tourism = 'yes', 0)), 0) OR COALESCE(((COALESCE((COALESCE(internet_access IN ('wlan', 'yes'), 0)), 0) OR COALESCE((COALESCE(wifi IN ('free', 'yes'), 0)), 0) OR COALESCE((COALESCE(free_wifi = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(fireplace = 'yes', 0)), 0) OR COALESCE((COALESCE(leisure IN ('firepit', 'bbq'), 0)), 0) OR COALESCE((COALESCE(amenity IN ('bbq', 'firepit'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure IN ('outdoor_seating', 'bandstand'), 0)), 0) OR COALESCE((COALESCE(outdoor_seating = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(amenity = 'police', 0)), 0) OR COALESCE(((COALESCE((COALESCE((emergency IS NOT NULL AND emergency <> ''), 0)), 0) OR COALESCE((COALESCE(amenity = 'fire_station', 0)), 0))), 0) OR COALESCE((COALESCE(operator = 'community', 0)), 0) OR COALESCE(((COALESCE((COALESCE(office = 'diplomatic', 0)), 0) OR COALESCE((COALESCE(diplomatic IN ('embassy', 'consulate'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((advertising IS NOT NULL AND advertising <> ''), 0)), 0) OR COALESCE((COALESCE(man_made = 'advertising', 0)), 0))), 0) OR COALESCE((COALESCE((power IS NOT NULL AND power <> ''), 0)), 0) OR COALESCE((COALESCE(man_made = 'yes', 0)), 0) OR COALESCE((COALESCE(man_made = 'windmill', 0)), 0) OR COALESCE((COALESCE(man_made IN ('tower', 'water_tower', 'communications_tower', 'chimney', 'mast', 'lighthouse', 'obelisk', 'observatory'), 0)), 0) OR COALESCE((COALESCE((barrier IS NOT NULL AND barrier <> ''), 0)), 0) OR COALESCE((COALESCE(leisure IN ('playground', 'water_park', 'common', 'garden'), 0)), 0) OR COALESCE((COALESCE(leisure = 'yes', 0)), 0) OR COALESCE(((COALESCE((COALESCE(landuse IN ('forest', 'meadow', 'grass', 'village_green', 'recreation_ground'), 0)), 0) OR COALESCE((COALESCE(natural IN ('wood', 'scrub', 'heath', 'grassland', 'shrub', 'shrubbery', 'moor', 'fell', 'tundra'), 0)), 0) OR COALESCE((COALESCE(leisure IN ('park', 'nature_reserve'), 0)), 0))), 0) OR COALESCE((COALESCE(natural = 'wetland', 0)), 0) OR COALESCE(((COALESCE((COALESCE(natural IN ('water', 'bay', 'strait'), 0)), 0) OR COALESCE((COALESCE(landuse IN ('reservoir', 'basin'), 0)), 0) OR COALESCE((COALESCE((water IS NOT NULL AND water <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(natural IN ('tree', 'tree_row'), 0)), 0) OR COALESCE((COALESCE(denotation = 'urban', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(natural = 'beach', 0)), 0) OR COALESCE((COALESCE(leisure IN ('beach_resort', 'resort'), 0)), 0))), 0) OR COALESCE((COALESCE(natural IN ('valley', 'cliff', 'rock', 'bare_rock', 'reef', 'scree', 'peak', 'ridge', 'hill', 'volcano', 'glacier', 'cave_entrance', 'stone', 'sand', 'shingle'), 0)), 0) OR COALESCE((COALESCE(tourism IN ('camp_site', 'camp_pitch', 'alpine_hut', 'wilderness_hut'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism = 'caravan_site', 0)), 0) OR COALESCE((COALESCE(caravans = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'fishing', 0)), 0) OR COALESCE((COALESCE(shop = 'fishing', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure IN ('wildlife_hide', 'bird_hide'), 0)), 0) OR COALESCE((COALESCE(amenity = 'hunting_stand', 0)), 0))), 0) OR COALESCE((COALESCE(leisure IN ('sports_centre', 'sports_hall'), 0)), 0) OR COALESCE((COALESCE(leisure = 'stadium', 0)), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'swimming_pool', 0)), 0) OR COALESCE((COALESCE(amenity = 'swimming_pool', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',golf,') > 0), 0)), 0) OR COALESCE((COALESCE(leisure = 'golf_course', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'miniature_golf', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',miniature_golf,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(leisure = 'bowling_alley', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',10pin,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'dance', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',dancing,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',dance,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',baseball,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',basketball,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',climbing,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',climbing_adventure,') > 0), 0)), 0) OR COALESCE((COALESCE(leisure = 'climbing', 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',cycling,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',hockey,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',field_hockey,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',ice_hockey,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',equestrian,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',horse_racing,') > 0), 0)), 0) OR COALESCE((COALESCE(leisure = 'horse_riding', 0)), 0) OR COALESCE((COALESCE(horse = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',motor,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',motocross,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',karting,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',paintball,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',rugby,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',rugby_union,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',rugby_league,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',australian_football,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',american_football,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',shooting,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',skateboard,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',skating,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',roller_skating,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',skiing,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',soccer,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',football,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',swimming,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',table_tennis,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',tennis,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',volleyball,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',beachvolleyball,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE(aerodrome_type = 'gliding', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',free_flying,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',gliding,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(railway IN ('rail', 'light_rail', 'subway', 'tram', 'narrow_gauge', 'funicular', 'monorail'), 0)), 0) OR COALESCE((COALESCE(railway IN ('station', 'halt', 'tram_stop', 'subway_entrance'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('bus_stop', 'bus_station'), 0)), 0) OR COALESCE((COALESCE(highway = 'bus_stop', 0)), 0) OR COALESCE((COALESCE(bus = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE((public_transport IS NOT NULL AND public_transport <> ''), 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ferry_terminal', 0)), 0) OR COALESCE((COALESCE(ferry = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('parking', 'parking_space', 'parking_entrance'), 0)), 0) OR COALESCE(((COALESCE((COALESCE((parking IS NOT NULL AND parking <> ''), 0)), 0) AND COALESCE((COALESCE(parking NOT IN ('no'), 0)), 0))), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'bicycle_parking', 0)), 0) OR COALESCE((COALESCE((bicycle_parking IS NOT NULL AND bicycle_parking <> ''), 0)), 0))), 0) OR COALESCE((COALESCE(amenity IN ('bicycle_rental', 'bicycle_library'), 0)), 0) OR COALESCE((COALESCE(amenity = 'boat_rental', 0)), 0) OR COALESCE((COALESCE(craft = 'blacksmith', 0)), 0) OR COALESCE((COALESCE(craft = 'carpenter', 0)), 0) OR COALESCE((COALESCE(craft = 'electrician', 0)), 0) OR COALESCE((COALESCE(craft = 'glaziery', 0)), 0) OR COALESCE((COALESCE(craft = 'hvac', 0)), 0) OR COALESCE((COALESCE(craft = 'metal_construction', 0)), 0) OR COALESCE((COALESCE(craft = 'plumber', 0)), 0) OR COALESCE((COALESCE(craft = 'sawmill', 0)), 0) OR COALESCE((COALESCE(place = 'town', 0)), 0) OR COALESCE((COALESCE(place = 'village', 0)), 0) OR COALESCE((COALESCE(place = 'hamlet', 0)), 0) OR COALESCE((COALESCE(place = 'suburb', 0)), 0) OR COALESCE((COALESCE(place = 'neighbourhood', 0)), 0) OR COALESCE((COALESCE(place = 'square', 0)), 0) OR COALESCE((COALESCE(place = 'isolated_dwelling', 0)), 0) OR COALESCE((COALESCE(place = 'island', 0)), 0) OR COALESCE((COALESCE(place = 'islet', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',american,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',arab,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',asian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',barbecue,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',brazilian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',breakfast,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',burger,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',cake,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',pastry,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',chicken,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',chinese,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',fine_dining,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',indian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',international,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',regional,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',local,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',italian,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',pasta,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',japanese,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',kebab,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',korean,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',mediterranean,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',mexican,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',noodle,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',pizza,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',seafood,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',spanish,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sushi,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',tex-mex,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',tex_mex,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',thai,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',turkish,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',vietnamese,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',christian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',muslim,') > 0 OR instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',islam,') > 0 OR instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',islamic,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',buddhist,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',hindu,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',jewish,') > 0), 0)), 0))), 0))), 0))"
+      "where": "(COALESCE((COALESCE((building IS NOT NULL AND building <> ''), 0)), 0) AND COALESCE(((NOT COALESCE(((COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',residential,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',apartments,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',detached,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',semidetached_house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',terrace,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',dormitory,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',bungalow,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',villa,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cabin,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',static_caravan,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',barracks,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',houseboat,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',stilt_house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',farmhouse,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',ger,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',trullo,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',duplex,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',townhouse,') > 0), 0)), 0) OR COALESCE((COALESCE((residential IS NOT NULL AND residential <> ''), 0)), 0) OR COALESCE((COALESCE(landuse = 'residential', 0)), 0) OR COALESCE((COALESCE(tourism = 'apartment', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(building = 'office', 0)), 0) OR COALESCE((COALESCE((office IS NOT NULL AND office <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('school', 'kindergarten', 'music_school', 'language_school', 'driving_school'), 0)), 0) OR COALESCE((COALESCE(building IN ('school', 'kindergarten'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('college', 'university'), 0)), 0) OR COALESCE((COALESCE(building IN ('college', 'university'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('hospital', 'clinic', 'doctors'), 0)), 0) OR COALESCE((COALESCE(building = 'hospital', 0)), 0) OR COALESCE((COALESCE((healthcare IS NOT NULL AND healthcare <> ''), 0)), 0) OR COALESCE((COALESCE((healthcare_speciality IS NOT NULL AND healthcare_speciality <> ''), 0)), 0) OR COALESCE((COALESCE(government = 'healthcare', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'dentist', 0)), 0) OR COALESCE((COALESCE(healthcare = 'dentist', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'pharmacy', 0)), 0) OR COALESCE((COALESCE(healthcare = 'pharmacy', 0)), 0) OR COALESCE((COALESCE(shop = 'chemist', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'place_of_worship', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',church,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',chapel,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',mosque,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',synagogue,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',temple,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cathedral,') > 0), 0)), 0) OR COALESCE((COALESCE((religion IS NOT NULL AND religion <> ''), 0)), 0) OR COALESCE((COALESCE((denomination IS NOT NULL AND denomination <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(building = 'hotel', 0)), 0) OR COALESCE((COALESCE(tourism IN ('hotel', 'motel', 'hostel', 'guest_house', 'chalet'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(landuse IN ('industrial', 'landfill', 'quarry'), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',industrial,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',manufacture,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',factory,') > 0), 0)), 0) OR COALESCE((COALESCE((industrial IS NOT NULL AND industrial <> ''), 0)), 0) OR COALESCE((COALESCE(man_made IN ('works', 'water_works', 'wastewater_plant', 'crane', 'mineshaft'), 0)), 0) OR COALESCE((COALESCE(amenity IN ('waste_disposal', 'waste_transfer_station'), 0)), 0) OR COALESCE((COALESCE(sanitary_dump_station = 'yes', 0)), 0) OR COALESCE((COALESCE(harbour_category = 'industrial', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(landuse = 'commercial', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',commercial,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(landuse = 'retail', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',retail,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(building = 'construction', 0)), 0) OR COALESCE((COALESCE(landuse = 'construction', 0)), 0) OR COALESCE((COALESCE((construction IS NOT NULL AND construction <> ''), 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',garage,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',garages,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',shed,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',carport,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',outbuilding,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',barn,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cowshed,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',stable,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',farm_auxiliary,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',greenhouse,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',allotment_house,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',boathouse,') > 0), 0)), 0) OR COALESCE((COALESCE(building = 'roof', 0)), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',bunker,') > 0), 0)), 0) OR COALESCE((COALESCE(military = 'bunker', 0)), 0) OR COALESCE((COALESCE(historic = 'bunker', 0)), 0) OR COALESCE((COALESCE(ruins = 'bunker', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(historic IN ('castle', 'manor', 'palace'), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',castle,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',palace,') > 0), 0)), 0) OR COALESCE((COALESCE((castle_type IS NOT NULL AND castle_type <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(historic IN ('fort', 'fortress', 'city_gate', 'citywalls'), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',fort,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',city_gate,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(historic IN ('ruins', 'yes', 'building'), 0)), 0) OR COALESCE((COALESCE(ruins = 'yes', 0)), 0) OR COALESCE((COALESCE(ruins = 'building', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',ruins,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(historic IN ('monument', 'memorial', 'archaeological_site', 'wayside_cross', 'wayside_shrine', 'tomb', 'boundary_stone'), 0)), 0) OR COALESCE((COALESCE((historic IS NOT NULL AND historic <> ''), 0)), 0) OR COALESCE(((COALESCE((COALESCE(abandoned = 'yes', 0)), 0) OR COALESCE((COALESCE(building = 'abandoned', 0)), 0) OR COALESCE((COALESCE(disused = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'restaurant', 0)), 0) OR COALESCE((COALESCE(restaurant = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE(((COALESCE((COALESCE(amenity = 'restaurant', 0)), 0) OR COALESCE((COALESCE(restaurant = 'yes', 0)), 0))), 0) AND COALESCE(((NOT COALESCE((COALESCE((cuisine IS NOT NULL AND cuisine <> ''), 0)), 0))), 0))), 0) OR COALESCE((COALESCE(amenity = 'fast_food', 0)), 0) OR COALESCE((COALESCE(amenity = 'cafe', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'coffee', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',coffee_shop,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'bar', 0)), 0) OR COALESCE((COALESCE(craft = 'brewery', 0)), 0) OR COALESCE((COALESCE(brewery = 'yes', 0)), 0) OR COALESCE((COALESCE(microbrewery = 'yes', 0)), 0) OR COALESCE((COALESCE(bar = 'yes', 0)), 0) OR COALESCE((COALESCE(club = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(amenity IN ('pub', 'biergarten'), 0)), 0) OR COALESCE((COALESCE(amenity IN ('nightclub', 'stripclub'), 0)), 0) OR COALESCE((COALESCE(amenity = 'food_court', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ice_cream', 0)), 0) OR COALESCE((COALESCE(shop = 'ice_cream', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',ice_cream,') > 0), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(diet_vegetarian IN ('yes', 'only', 'ONLY'), 0)), 0) OR COALESCE((COALESCE(diet_vegan IN ('yes', 'only', 'ONLY'), 0)), 0) OR COALESCE((COALESCE(vegetarian IN ('yes', 'only'), 0)), 0) OR COALESCE((COALESCE(vegan IN ('yes', 'only'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((shop IS NOT NULL AND shop <> ''), 0)), 0) AND COALESCE(((NOT COALESCE(((COALESCE(((COALESCE((COALESCE(shop IN ('bakery', 'pastry', 'confectionery'), 0)), 0) OR COALESCE((COALESCE(craft IN ('bakery', 'confectionery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'beverages', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',juice,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('butcher', 'dairy'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'coffee', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',coffee_shop,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('convenience', 'general', 'kiosk', 'supermarket', 'greengrocer', 'copyshop'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'deli', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sandwich,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'dry_cleaning', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('fabric', 'craft'), 0)), 0) OR COALESCE((COALESCE(craft = 'handicraft', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'florist', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'gas', 0)), 0) OR COALESCE((COALESCE(amenity = 'fuel', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'laundry', 0)), 0) OR COALESCE((COALESCE(shop IN ('mall', 'department_store'), 0)), 0) OR COALESCE((COALESCE(shop IN ('clothes', 'fashion', 'fashion_accessories', 'boutique', 'shoes', 'tailor', 'leather', 'bag', 'jewelry', 'jewellery', 'watches', 'beauty', 'cosmetics', 'perfumery', 'hairdresser'), 0)), 0) OR COALESCE((COALESCE(shop = 'massage', 0)), 0) OR COALESCE((COALESCE(shop = 'outdoor', 0)), 0) OR COALESCE((COALESCE(shop = 'paint', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)), 0) OR COALESCE((COALESCE(second_hand NOT IN ('no'), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('pawnbroker', 'money_lender', 'storage_rental', 'lottery'), 0)), 0) OR COALESCE((COALESCE(shop = 'tattoo', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'travel_agency', 0)), 0) OR COALESCE((COALESCE(office = 'travel_agent', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('wine', 'alcohol'), 0)), 0) OR COALESCE((COALESCE(craft = 'winery', 0)), 0) OR COALESCE((COALESCE(tourism = 'winery', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('pet', 'pet_grooming'), 0)), 0) OR COALESCE((COALESCE(leisure = 'dog_park', 0)), 0) OR COALESCE((COALESCE(dog = 'yes', 0)), 0) OR COALESCE((COALESCE(amenity = 'veterinary', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'farm', 0)), 0) OR COALESCE((COALESCE(place = 'farm', 0)), 0) OR COALESCE((COALESCE(landuse IN ('farmland', 'farmyard', 'orchard', 'vineyard'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'library', 0)), 0) OR COALESCE((COALESCE(shop IN ('books', 'bookshop', 'stationery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0) OR COALESCE((COALESCE((artwork_type IS NOT NULL AND artwork_type <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ice_cream', 0)), 0) OR COALESCE((COALESCE(shop = 'ice_cream', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',ice_cream,') > 0), 0)), 0))), 0))), 0))), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('bakery', 'pastry', 'confectionery'), 0)), 0) OR COALESCE((COALESCE(craft IN ('bakery', 'confectionery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'beverages', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',juice,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('butcher', 'dairy'), 0)), 0) OR COALESCE((COALESCE(shop IN ('convenience', 'general', 'kiosk', 'supermarket', 'greengrocer', 'copyshop'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'deli', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sandwich,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'dry_cleaning', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('fabric', 'craft'), 0)), 0) OR COALESCE((COALESCE(craft = 'handicraft', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'florist', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'gas', 0)), 0) OR COALESCE((COALESCE(amenity = 'fuel', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'laundry', 0)), 0) OR COALESCE((COALESCE(shop IN ('mall', 'department_store'), 0)), 0) OR COALESCE((COALESCE(shop IN ('clothes', 'fashion', 'fashion_accessories', 'boutique', 'shoes', 'tailor', 'leather', 'bag', 'jewelry', 'jewellery', 'watches', 'beauty', 'cosmetics', 'perfumery', 'hairdresser'), 0)), 0) OR COALESCE((COALESCE(shop = 'massage', 0)), 0) OR COALESCE((COALESCE(shop = 'outdoor', 0)), 0) OR COALESCE((COALESCE(shop = 'paint', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)), 0) OR COALESCE((COALESCE(second_hand NOT IN ('no'), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('pawnbroker', 'money_lender', 'storage_rental', 'lottery'), 0)), 0) OR COALESCE((COALESCE(shop = 'tattoo', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'travel_agency', 0)), 0) OR COALESCE((COALESCE(office = 'travel_agent', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('wine', 'alcohol'), 0)), 0) OR COALESCE((COALESCE(craft = 'winery', 0)), 0) OR COALESCE((COALESCE(tourism = 'winery', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('pet', 'pet_grooming'), 0)), 0) OR COALESCE((COALESCE(leisure = 'dog_park', 0)), 0) OR COALESCE((COALESCE(dog = 'yes', 0)), 0) OR COALESCE((COALESCE(amenity = 'veterinary', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'farm', 0)), 0) OR COALESCE((COALESCE(place = 'farm', 0)), 0) OR COALESCE((COALESCE(landuse IN ('farmland', 'farmyard', 'orchard', 'vineyard'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'library', 0)), 0) OR COALESCE((COALESCE(shop IN ('books', 'bookshop', 'stationery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0) OR COALESCE((COALESCE((artwork_type IS NOT NULL AND artwork_type <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'atm', 0)), 0) OR COALESCE((COALESCE(atm = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(amenity = 'bank', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'bench', 0)), 0) OR COALESCE((COALESCE(bench = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'toilets', 0)), 0) OR COALESCE((COALESCE(building = 'toilets', 0)), 0) OR COALESCE((COALESCE(toilets = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE(((COALESCE((COALESCE(amenity = 'toilets', 0)), 0) OR COALESCE((COALESCE(building = 'toilets', 0)), 0) OR COALESCE((COALESCE(toilets = 'yes', 0)), 0))), 0) AND COALESCE((COALESCE(access = 'customers', 0)), 0))), 0) OR COALESCE((COALESCE(toilets = 'no', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'drinking_water', 0)), 0) OR COALESCE((COALESCE(drinking_water = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(drinking_water = 'no', 0)), 0) OR COALESCE((COALESCE(amenity = 'shower', 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'public_bath', 0)), 0) OR COALESCE((COALESCE((bath_type IS NOT NULL AND bath_type <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'sauna', 0)), 0) OR COALESCE((COALESCE(natural IN ('hot_spring', 'spring'), 0)), 0))), 0) OR COALESCE((COALESCE(amenity = 'cinema', 0)), 0) OR COALESCE((COALESCE(amenity = 'casino', 0)), 0) OR COALESCE((COALESCE(amenity IN ('events_venue', 'community_centre', 'conference_centre', 'exhibition_centre'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism = 'museum', 0)), 0) OR COALESCE((COALESCE((museum IS NOT NULL AND museum <> ''), 0)), 0))), 0) OR COALESCE((COALESCE(tourism = 'aquarium', 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism IN ('theme_park', 'zoo', 'attraction'), 0)), 0) OR COALESCE((COALESCE((attraction IS NOT NULL AND attraction <> ''), 0)), 0) OR COALESCE((COALESCE(leisure = 'amusement_arcade', 0)), 0))), 0) OR COALESCE((COALESCE(tourism = 'viewpoint', 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism = 'information', 0)), 0) OR COALESCE((COALESCE((information IS NOT NULL AND information <> ''), 0)), 0))), 0) OR COALESCE((COALESCE(tourism = 'yes', 0)), 0) OR COALESCE(((COALESCE((COALESCE(internet_access IN ('wlan', 'yes'), 0)), 0) OR COALESCE((COALESCE(wifi IN ('free', 'yes'), 0)), 0) OR COALESCE((COALESCE(free_wifi = 'yes', 0)), 0) OR COALESCE((COALESCE(internet_access_fee = 'no', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(fireplace = 'yes', 0)), 0) OR COALESCE((COALESCE(leisure IN ('firepit', 'bbq'), 0)), 0) OR COALESCE((COALESCE(amenity IN ('bbq', 'firepit'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure IN ('outdoor_seating', 'bandstand'), 0)), 0) OR COALESCE((COALESCE(outdoor_seating = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE(amenity = 'police', 0)), 0) OR COALESCE(((COALESCE((COALESCE(emergency NOT IN ('no'), 0)), 0) OR COALESCE((COALESCE(amenity = 'fire_station', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(operator_type IN ('community', 'public', 'private_non_profit'), 0)), 0) OR COALESCE((COALESCE(operator = 'community', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(office = 'diplomatic', 0)), 0) OR COALESCE((COALESCE(diplomatic IN ('embassy', 'consulate', 'honorary_consulate'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((advertising IS NOT NULL AND advertising <> ''), 0)), 0) OR COALESCE((COALESCE(man_made = 'advertising', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((power IS NOT NULL AND power <> ''), 0)), 0) OR COALESCE((COALESCE((power_supply IS NOT NULL AND power_supply <> ''), 0)), 0))), 0) OR COALESCE((COALESCE(man_made = 'yes', 0)), 0) OR COALESCE((COALESCE(man_made = 'windmill', 0)), 0) OR COALESCE((COALESCE(man_made IN ('tower', 'water_tower', 'communications_tower', 'chimney', 'mast', 'lighthouse', 'obelisk', 'observatory'), 0)), 0) OR COALESCE((COALESCE((barrier IS NOT NULL AND barrier <> ''), 0)), 0) OR COALESCE((COALESCE(leisure IN ('playground', 'water_park', 'common', 'garden'), 0)), 0) OR COALESCE((COALESCE(leisure = 'yes', 0)), 0) OR COALESCE(((COALESCE((COALESCE(landuse IN ('forest', 'meadow', 'grass', 'village_green', 'recreation_ground'), 0)), 0) OR COALESCE((COALESCE(natural IN ('wood', 'scrub', 'heath', 'grassland', 'shrub', 'shrubbery', 'moor', 'fell', 'tundra'), 0)), 0) OR COALESCE((COALESCE(leisure IN ('park', 'nature_reserve'), 0)), 0))), 0) OR COALESCE((COALESCE(natural = 'wetland', 0)), 0) OR COALESCE(((COALESCE((COALESCE(natural IN ('water', 'bay', 'strait'), 0)), 0) OR COALESCE((COALESCE(landuse IN ('reservoir', 'basin'), 0)), 0) OR COALESCE((COALESCE((water IS NOT NULL AND water <> ''), 0)), 0) OR COALESCE((COALESCE(amenity = 'watering_place', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(natural IN ('tree', 'tree_row'), 0)), 0) OR COALESCE((COALESCE(denotation = 'urban', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(natural = 'beach', 0)), 0) OR COALESCE((COALESCE(leisure IN ('beach_resort', 'resort'), 0)), 0))), 0) OR COALESCE((COALESCE(natural IN ('valley', 'cliff', 'rock', 'bare_rock', 'reef', 'scree', 'peak', 'ridge', 'hill', 'volcano', 'glacier', 'cave_entrance', 'stone', 'sand', 'shingle'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(tourism IN ('camp_site', 'camp_pitch', 'alpine_hut', 'wilderness_hut', 'picnic_site'), 0)), 0) OR COALESCE((COALESCE(building IN ('hut', 'cabin'), 0)), 0) OR COALESCE((COALESCE(tents = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(tourism = 'caravan_site', 0)), 0) OR COALESCE((COALESCE(caravans = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'fishing', 0)), 0) OR COALESCE((COALESCE(shop = 'fishing', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure IN ('wildlife_hide', 'bird_hide'), 0)), 0) OR COALESCE((COALESCE(amenity = 'hunting_stand', 0)), 0) OR COALESCE((COALESCE(tower_type = 'observation', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure IN ('sports_centre', 'sports_hall', 'fitness_station', 'fitness_centre', 'track'), 0)), 0) OR COALESCE((COALESCE(shop = 'sports', 0)), 0) OR COALESCE((COALESCE(club = 'sport', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',athletics,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',gymnastics,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',multi,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',fitness,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',running,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(leisure = 'stadium', 0)), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'swimming_pool', 0)), 0) OR COALESCE((COALESCE(amenity = 'swimming_pool', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',golf,') > 0), 0)), 0) OR COALESCE((COALESCE(leisure = 'golf_course', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'miniature_golf', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',miniature_golf,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(leisure = 'bowling_alley', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',10pin,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE(leisure = 'dance', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',dancing,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',dance,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',baseball,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',basketball,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',climbing,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',climbing_adventure,') > 0), 0)), 0) OR COALESCE((COALESCE(leisure = 'climbing', 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',cycling,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',hockey,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',field_hockey,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',ice_hockey,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',equestrian,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',horse_racing,') > 0), 0)), 0) OR COALESCE((COALESCE(leisure = 'horse_riding', 0)), 0) OR COALESCE((COALESCE(horse = 'yes', 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',motor,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',motocross,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',karting,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',paintball,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',rugby,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',rugby_union,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',rugby_league,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',australian_football,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',american_football,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',shooting,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',skateboard,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',skating,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',roller_skating,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',skiing,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',soccer,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',football,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',swimming,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',table_tennis,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',tennis,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',volleyball,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',beachvolleyball,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE(aerodrome_type = 'gliding', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',free_flying,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',gliding,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(railway IN ('rail', 'light_rail', 'subway', 'tram', 'narrow_gauge', 'funicular', 'monorail'), 0)), 0) OR COALESCE((COALESCE(railway IN ('station', 'halt', 'tram_stop', 'subway_entrance'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('bus_stop', 'bus_station'), 0)), 0) OR COALESCE((COALESCE(highway = 'bus_stop', 0)), 0) OR COALESCE((COALESCE(bus = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE((public_transport IS NOT NULL AND public_transport <> ''), 0)), 0) OR COALESCE((COALESCE(shelter_type = 'public_transport', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ferry_terminal', 0)), 0) OR COALESCE((COALESCE(ferry = 'yes', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity IN ('parking', 'parking_space', 'parking_entrance'), 0)), 0) OR COALESCE(((COALESCE((COALESCE((parking IS NOT NULL AND parking <> ''), 0)), 0) AND COALESCE((COALESCE(parking NOT IN ('no'), 0)), 0))), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'bicycle_parking', 0)), 0) OR COALESCE((COALESCE((bicycle_parking IS NOT NULL AND bicycle_parking <> ''), 0)), 0))), 0) OR COALESCE((COALESCE(amenity IN ('bicycle_rental', 'bicycle_library'), 0)), 0) OR COALESCE((COALESCE(amenity = 'boat_rental', 0)), 0) OR COALESCE((COALESCE(craft = 'blacksmith', 0)), 0) OR COALESCE((COALESCE(craft = 'carpenter', 0)), 0) OR COALESCE((COALESCE(craft = 'electrician', 0)), 0) OR COALESCE((COALESCE(craft = 'glaziery', 0)), 0) OR COALESCE((COALESCE(craft = 'hvac', 0)), 0) OR COALESCE((COALESCE(craft = 'metal_construction', 0)), 0) OR COALESCE((COALESCE(craft = 'plumber', 0)), 0) OR COALESCE((COALESCE(craft = 'sawmill', 0)), 0) OR COALESCE((COALESCE(place = 'town', 0)), 0) OR COALESCE((COALESCE(place = 'village', 0)), 0) OR COALESCE((COALESCE(place = 'hamlet', 0)), 0) OR COALESCE((COALESCE(place = 'suburb', 0)), 0) OR COALESCE((COALESCE(place = 'neighbourhood', 0)), 0) OR COALESCE((COALESCE(place = 'square', 0)), 0) OR COALESCE((COALESCE(place = 'isolated_dwelling', 0)), 0) OR COALESCE((COALESCE(place = 'island', 0)), 0) OR COALESCE((COALESCE(place = 'islet', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',american,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',arab,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',asian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',barbecue,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',brazilian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',breakfast,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',burger,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',cake,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',pastry,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',chicken,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',chinese,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',fine_dining,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',indian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',international,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',regional,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',local,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',italian,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',pasta,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',japanese,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',kebab,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',korean,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',mediterranean,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',mexican,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',noodle,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',pizza,') > 0), 0)), 0) OR COALESCE(((COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',seafood,') > 0), 0)), 0) OR COALESCE((COALESCE(shop = 'seafood', 0)), 0))), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',spanish,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sushi,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',tex-mex,') > 0 OR instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',tex_mex,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',thai,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',turkish,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',vietnamese,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',christian,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',muslim,') > 0 OR instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',islam,') > 0 OR instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',islamic,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',buddhist,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',hindu,') > 0), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(religion, ''), ';', ','), ' ', '') || ',', ',jewish,') > 0), 0)), 0))), 0))), 0))"
     },
     {
       "category": "Buildings",
@@ -2625,7 +2933,8 @@
               "school",
               "kindergarten",
               "music_school",
-              "language_school"
+              "language_school",
+              "driving_school"
             ]
           },
           {
@@ -2641,7 +2950,7 @@
       },
       "label": "Schools",
       "name": "osm_schools",
-      "where": "(COALESCE((COALESCE(amenity IN ('school', 'kindergarten', 'music_school', 'language_school'), 0)), 0) OR COALESCE((COALESCE(building IN ('school', 'kindergarten'), 0)), 0))"
+      "where": "(COALESCE((COALESCE(amenity IN ('school', 'kindergarten', 'music_school', 'language_school', 'driving_school'), 0)), 0) OR COALESCE((COALESCE(building IN ('school', 'kindergarten'), 0)), 0))"
     },
     {
       "category": "Buildings",
@@ -2690,20 +2999,23 @@
           },
           {
             "column": "healthcare",
-            "op": "in",
-            "values": [
-              "hospital",
-              "clinic",
-              "doctor",
-              "centre"
-            ]
+            "op": "present"
+          },
+          {
+            "column": "healthcare_speciality",
+            "op": "present"
+          },
+          {
+            "column": "government",
+            "op": "eq",
+            "value": "healthcare"
           }
         ],
         "op": "any"
       },
       "label": "Hospitals & Clinics",
       "name": "osm_hospitals",
-      "where": "(COALESCE((COALESCE(amenity IN ('hospital', 'clinic', 'doctors'), 0)), 0) OR COALESCE((COALESCE(building = 'hospital', 0)), 0) OR COALESCE((COALESCE(healthcare IN ('hospital', 'clinic', 'doctor', 'centre'), 0)), 0))"
+      "where": "(COALESCE((COALESCE(amenity IN ('hospital', 'clinic', 'doctors'), 0)), 0) OR COALESCE((COALESCE(building = 'hospital', 0)), 0) OR COALESCE((COALESCE((healthcare IS NOT NULL AND healthcare <> ''), 0)), 0) OR COALESCE((COALESCE((healthcare_speciality IS NOT NULL AND healthcare_speciality <> ''), 0)), 0) OR COALESCE((COALESCE(government = 'healthcare', 0)), 0))"
     },
     {
       "category": "Health",
@@ -2776,13 +3088,17 @@
           {
             "column": "religion",
             "op": "present"
+          },
+          {
+            "column": "denomination",
+            "op": "present"
           }
         ],
         "op": "any"
       },
       "label": "Places of Worship",
       "name": "osm_places_of_worship",
-      "where": "(COALESCE((COALESCE(amenity = 'place_of_worship', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',church,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',chapel,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',mosque,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',synagogue,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',temple,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cathedral,') > 0), 0)), 0) OR COALESCE((COALESCE((religion IS NOT NULL AND religion <> ''), 0)), 0))"
+      "where": "(COALESCE((COALESCE(amenity = 'place_of_worship', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',church,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',chapel,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',mosque,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',synagogue,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',temple,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',cathedral,') > 0), 0)), 0) OR COALESCE((COALESCE((religion IS NOT NULL AND religion <> ''), 0)), 0) OR COALESCE((COALESCE((denomination IS NOT NULL AND denomination <> ''), 0)), 0))"
     },
     {
       "category": "Buildings",
@@ -2817,8 +3133,12 @@
         "args": [
           {
             "column": "landuse",
-            "op": "eq",
-            "value": "industrial"
+            "op": "in",
+            "values": [
+              "industrial",
+              "landfill",
+              "quarry"
+            ]
           },
           {
             "column": "building",
@@ -2835,15 +3155,39 @@
           },
           {
             "column": "man_made",
+            "op": "in",
+            "values": [
+              "works",
+              "water_works",
+              "wastewater_plant",
+              "crane",
+              "mineshaft"
+            ]
+          },
+          {
+            "column": "amenity",
+            "op": "in",
+            "values": [
+              "waste_disposal",
+              "waste_transfer_station"
+            ]
+          },
+          {
+            "column": "sanitary_dump_station",
             "op": "eq",
-            "value": "works"
+            "value": "yes"
+          },
+          {
+            "column": "harbour_category",
+            "op": "eq",
+            "value": "industrial"
           }
         ],
         "op": "any"
       },
       "label": "Industrial",
       "name": "osm_industrial",
-      "where": "(COALESCE((COALESCE(landuse = 'industrial', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',industrial,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',manufacture,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',factory,') > 0), 0)), 0) OR COALESCE((COALESCE((industrial IS NOT NULL AND industrial <> ''), 0)), 0) OR COALESCE((COALESCE(man_made = 'works', 0)), 0))"
+      "where": "(COALESCE((COALESCE(landuse IN ('industrial', 'landfill', 'quarry'), 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',industrial,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',manufacture,') > 0 OR instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',factory,') > 0), 0)), 0) OR COALESCE((COALESCE((industrial IS NOT NULL AND industrial <> ''), 0)), 0) OR COALESCE((COALESCE(man_made IN ('works', 'water_works', 'wastewater_plant', 'crane', 'mineshaft'), 0)), 0) OR COALESCE((COALESCE(amenity IN ('waste_disposal', 'waste_transfer_station'), 0)), 0) OR COALESCE((COALESCE(sanitary_dump_station = 'yes', 0)), 0) OR COALESCE((COALESCE(harbour_category = 'industrial', 0)), 0))"
     },
     {
       "category": "Buildings",
@@ -2904,13 +3248,17 @@
             "column": "landuse",
             "op": "eq",
             "value": "construction"
+          },
+          {
+            "column": "construction",
+            "op": "present"
           }
         ],
         "op": "any"
       },
       "label": "Under Construction",
       "name": "osm_construction",
-      "where": "(COALESCE((COALESCE(building = 'construction', 0)), 0) OR COALESCE((COALESCE(landuse = 'construction', 0)), 0))"
+      "where": "(COALESCE((COALESCE(building = 'construction', 0)), 0) OR COALESCE((COALESCE(landuse = 'construction', 0)), 0) OR COALESCE((COALESCE((construction IS NOT NULL AND construction <> ''), 0)), 0))"
     },
     {
       "category": "Buildings",
@@ -3047,8 +3395,12 @@
         "args": [
           {
             "column": "historic",
-            "op": "eq",
-            "value": "ruins"
+            "op": "in",
+            "values": [
+              "ruins",
+              "yes",
+              "building"
+            ]
           },
           {
             "column": "ruins",
@@ -3072,7 +3424,7 @@
       },
       "label": "Ruins",
       "name": "osm_ruins",
-      "where": "(COALESCE((COALESCE(historic = 'ruins', 0)), 0) OR COALESCE((COALESCE(ruins = 'yes', 0)), 0) OR COALESCE((COALESCE(ruins = 'building', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',ruins,') > 0), 0)), 0))"
+      "where": "(COALESCE((COALESCE(historic IN ('ruins', 'yes', 'building'), 0)), 0) OR COALESCE((COALESCE(ruins = 'yes', 0)), 0) OR COALESCE((COALESCE(ruins = 'building', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(building, ''), ';', ','), ' ', '') || ',', ',ruins,') > 0), 0)), 0))"
     },
     {
       "category": "History",
@@ -3303,6 +3655,11 @@
             "value": "brewery"
           },
           {
+            "column": "brewery",
+            "op": "eq",
+            "value": "yes"
+          },
+          {
             "column": "microbrewery",
             "op": "eq",
             "value": "yes"
@@ -3311,13 +3668,18 @@
             "column": "bar",
             "op": "eq",
             "value": "yes"
+          },
+          {
+            "column": "club",
+            "op": "eq",
+            "value": "yes"
           }
         ],
         "op": "any"
       },
       "label": "Bars",
       "name": "osm_bars",
-      "where": "(COALESCE((COALESCE(amenity = 'bar', 0)), 0) OR COALESCE((COALESCE(craft = 'brewery', 0)), 0) OR COALESCE((COALESCE(microbrewery = 'yes', 0)), 0) OR COALESCE((COALESCE(bar = 'yes', 0)), 0))"
+      "where": "(COALESCE((COALESCE(amenity = 'bar', 0)), 0) OR COALESCE((COALESCE(craft = 'brewery', 0)), 0) OR COALESCE((COALESCE(brewery = 'yes', 0)), 0) OR COALESCE((COALESCE(microbrewery = 'yes', 0)), 0) OR COALESCE((COALESCE(bar = 'yes', 0)), 0) OR COALESCE((COALESCE(club = 'yes', 0)), 0))"
     },
     {
       "category": "Food & Drink",
@@ -3332,6 +3694,20 @@
       "label": "Pubs",
       "name": "osm_pubs",
       "where": "COALESCE(amenity IN ('pub', 'biergarten'), 0)"
+    },
+    {
+      "category": "Food & Drink",
+      "expr": {
+        "column": "amenity",
+        "op": "in",
+        "values": [
+          "nightclub",
+          "stripclub"
+        ]
+      },
+      "label": "Nightclubs",
+      "name": "osm_nightclubs",
+      "where": "COALESCE(amenity IN ('nightclub', 'stripclub'), 0)"
     },
     {
       "category": "Food & Drink",
@@ -3377,6 +3753,24 @@
       "expr": {
         "args": [
           {
+            "column": "diet_vegetarian",
+            "op": "in",
+            "values": [
+              "yes",
+              "only",
+              "ONLY"
+            ]
+          },
+          {
+            "column": "diet_vegan",
+            "op": "in",
+            "values": [
+              "yes",
+              "only",
+              "ONLY"
+            ]
+          },
+          {
             "column": "vegetarian",
             "op": "in",
             "values": [
@@ -3397,7 +3791,7 @@
       },
       "label": "Vegetarian & Vegan",
       "name": "osm_vegetarian",
-      "where": "(COALESCE((COALESCE(vegetarian IN ('yes', 'only'), 0)), 0) OR COALESCE((COALESCE(vegan IN ('yes', 'only'), 0)), 0))"
+      "where": "(COALESCE((COALESCE(diet_vegetarian IN ('yes', 'only', 'ONLY'), 0)), 0) OR COALESCE((COALESCE(diet_vegan IN ('yes', 'only', 'ONLY'), 0)), 0) OR COALESCE((COALESCE(vegetarian IN ('yes', 'only'), 0)), 0) OR COALESCE((COALESCE(vegan IN ('yes', 'only'), 0)), 0))"
     },
     {
       "category": "Shops",
@@ -3561,6 +3955,27 @@
                 },
                 {
                   "column": "shop",
+                  "op": "in",
+                  "values": [
+                    "clothes",
+                    "fashion",
+                    "fashion_accessories",
+                    "boutique",
+                    "shoes",
+                    "tailor",
+                    "leather",
+                    "bag",
+                    "jewelry",
+                    "jewellery",
+                    "watches",
+                    "beauty",
+                    "cosmetics",
+                    "perfumery",
+                    "hairdresser"
+                  ]
+                },
+                {
+                  "column": "shop",
                   "op": "eq",
                   "value": "massage"
                 },
@@ -3575,13 +3990,25 @@
                   "value": "paint"
                 },
                 {
-                  "column": "shop",
-                  "op": "in",
-                  "values": [
-                    "second_hand",
-                    "antiques",
-                    "charity"
-                  ]
+                  "args": [
+                    {
+                      "column": "shop",
+                      "op": "in",
+                      "values": [
+                        "second_hand",
+                        "antiques",
+                        "charity"
+                      ]
+                    },
+                    {
+                      "column": "second_hand",
+                      "op": "not_in",
+                      "values": [
+                        "no"
+                      ]
+                    }
+                  ],
+                  "op": "any"
                 },
                 {
                   "column": "shop",
@@ -3727,6 +4154,10 @@
                       "column": "shop",
                       "op": "eq",
                       "value": "art"
+                    },
+                    {
+                      "column": "artwork_type",
+                      "op": "present"
                     }
                   ],
                   "op": "any"
@@ -3763,7 +4194,7 @@
       },
       "label": "Ambiguous Shops",
       "name": "osm_ambiguous_shops",
-      "where": "(COALESCE((COALESCE((shop IS NOT NULL AND shop <> ''), 0)), 0) AND COALESCE(((NOT COALESCE(((COALESCE(((COALESCE((COALESCE(shop IN ('bakery', 'pastry', 'confectionery'), 0)), 0) OR COALESCE((COALESCE(craft IN ('bakery', 'confectionery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'beverages', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',juice,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('butcher', 'dairy'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'coffee', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',coffee_shop,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('convenience', 'general', 'kiosk', 'supermarket', 'greengrocer', 'copyshop'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'deli', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sandwich,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'dry_cleaning', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('fabric', 'craft'), 0)), 0) OR COALESCE((COALESCE(craft = 'handicraft', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'florist', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'gas', 0)), 0) OR COALESCE((COALESCE(amenity = 'fuel', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'laundry', 0)), 0) OR COALESCE((COALESCE(shop IN ('mall', 'department_store'), 0)), 0) OR COALESCE((COALESCE(shop = 'massage', 0)), 0) OR COALESCE((COALESCE(shop = 'outdoor', 0)), 0) OR COALESCE((COALESCE(shop = 'paint', 0)), 0) OR COALESCE((COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)), 0) OR COALESCE((COALESCE(shop IN ('pawnbroker', 'money_lender', 'storage_rental', 'lottery'), 0)), 0) OR COALESCE((COALESCE(shop = 'tattoo', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'travel_agency', 0)), 0) OR COALESCE((COALESCE(office = 'travel_agent', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('wine', 'alcohol'), 0)), 0) OR COALESCE((COALESCE(craft = 'winery', 0)), 0) OR COALESCE((COALESCE(tourism = 'winery', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('pet', 'pet_grooming'), 0)), 0) OR COALESCE((COALESCE(leisure = 'dog_park', 0)), 0) OR COALESCE((COALESCE(dog = 'yes', 0)), 0) OR COALESCE((COALESCE(amenity = 'veterinary', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'farm', 0)), 0) OR COALESCE((COALESCE(place = 'farm', 0)), 0) OR COALESCE((COALESCE(landuse IN ('farmland', 'farmyard', 'orchard', 'vineyard'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'library', 0)), 0) OR COALESCE((COALESCE(shop IN ('books', 'bookshop', 'stationery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ice_cream', 0)), 0) OR COALESCE((COALESCE(shop = 'ice_cream', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',ice_cream,') > 0), 0)), 0))), 0))), 0))), 0))"
+      "where": "(COALESCE((COALESCE((shop IS NOT NULL AND shop <> ''), 0)), 0) AND COALESCE(((NOT COALESCE(((COALESCE(((COALESCE((COALESCE(shop IN ('bakery', 'pastry', 'confectionery'), 0)), 0) OR COALESCE((COALESCE(craft IN ('bakery', 'confectionery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'beverages', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',juice,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('butcher', 'dairy'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'coffee', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',coffee_shop,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('convenience', 'general', 'kiosk', 'supermarket', 'greengrocer', 'copyshop'), 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'deli', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',sandwich,') > 0), 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'dry_cleaning', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('fabric', 'craft'), 0)), 0) OR COALESCE((COALESCE(craft = 'handicraft', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'florist', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'gas', 0)), 0) OR COALESCE((COALESCE(amenity = 'fuel', 0)), 0))), 0) OR COALESCE((COALESCE(shop = 'laundry', 0)), 0) OR COALESCE((COALESCE(shop IN ('mall', 'department_store'), 0)), 0) OR COALESCE((COALESCE(shop IN ('clothes', 'fashion', 'fashion_accessories', 'boutique', 'shoes', 'tailor', 'leather', 'bag', 'jewelry', 'jewellery', 'watches', 'beauty', 'cosmetics', 'perfumery', 'hairdresser'), 0)), 0) OR COALESCE((COALESCE(shop = 'massage', 0)), 0) OR COALESCE((COALESCE(shop = 'outdoor', 0)), 0) OR COALESCE((COALESCE(shop = 'paint', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)), 0) OR COALESCE((COALESCE(second_hand NOT IN ('no'), 0)), 0))), 0) OR COALESCE((COALESCE(shop IN ('pawnbroker', 'money_lender', 'storage_rental', 'lottery'), 0)), 0) OR COALESCE((COALESCE(shop = 'tattoo', 0)), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'travel_agency', 0)), 0) OR COALESCE((COALESCE(office = 'travel_agent', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('wine', 'alcohol'), 0)), 0) OR COALESCE((COALESCE(craft = 'winery', 0)), 0) OR COALESCE((COALESCE(tourism = 'winery', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop IN ('pet', 'pet_grooming'), 0)), 0) OR COALESCE((COALESCE(leisure = 'dog_park', 0)), 0) OR COALESCE((COALESCE(dog = 'yes', 0)), 0) OR COALESCE((COALESCE(amenity = 'veterinary', 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(shop = 'farm', 0)), 0) OR COALESCE((COALESCE(place = 'farm', 0)), 0) OR COALESCE((COALESCE(landuse IN ('farmland', 'farmyard', 'orchard', 'vineyard'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'library', 0)), 0) OR COALESCE((COALESCE(shop IN ('books', 'bookshop', 'stationery'), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0) OR COALESCE((COALESCE((artwork_type IS NOT NULL AND artwork_type <> ''), 0)), 0))), 0) OR COALESCE(((COALESCE((COALESCE(amenity = 'ice_cream', 0)), 0) OR COALESCE((COALESCE(shop = 'ice_cream', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',ice_cream,') > 0), 0)), 0))), 0))), 0))), 0))"
     },
     {
       "category": "Food & Drink",
@@ -3967,6 +4398,33 @@
       "category": "Shops",
       "expr": {
         "column": "shop",
+        "op": "in",
+        "values": [
+          "clothes",
+          "fashion",
+          "fashion_accessories",
+          "boutique",
+          "shoes",
+          "tailor",
+          "leather",
+          "bag",
+          "jewelry",
+          "jewellery",
+          "watches",
+          "beauty",
+          "cosmetics",
+          "perfumery",
+          "hairdresser"
+        ]
+      },
+      "label": "Fashion & Beauty Shops",
+      "name": "osm_fashion_beauty",
+      "where": "COALESCE(shop IN ('clothes', 'fashion', 'fashion_accessories', 'boutique', 'shoes', 'tailor', 'leather', 'bag', 'jewelry', 'jewellery', 'watches', 'beauty', 'cosmetics', 'perfumery', 'hairdresser'), 0)"
+    },
+    {
+      "category": "Shops",
+      "expr": {
+        "column": "shop",
         "op": "eq",
         "value": "massage"
       },
@@ -3999,17 +4457,29 @@
     {
       "category": "Shops",
       "expr": {
-        "column": "shop",
-        "op": "in",
-        "values": [
-          "second_hand",
-          "antiques",
-          "charity"
-        ]
+        "args": [
+          {
+            "column": "shop",
+            "op": "in",
+            "values": [
+              "second_hand",
+              "antiques",
+              "charity"
+            ]
+          },
+          {
+            "column": "second_hand",
+            "op": "not_in",
+            "values": [
+              "no"
+            ]
+          }
+        ],
+        "op": "any"
       },
       "label": "Secondhand & Antiques",
       "name": "osm_secondhand",
-      "where": "COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)"
+      "where": "(COALESCE((COALESCE(shop IN ('second_hand', 'antiques', 'charity'), 0)), 0) OR COALESCE((COALESCE(second_hand NOT IN ('no'), 0)), 0))"
     },
     {
       "category": "Shops",
@@ -4199,13 +4669,17 @@
             "column": "shop",
             "op": "eq",
             "value": "art"
+          },
+          {
+            "column": "artwork_type",
+            "op": "present"
           }
         ],
         "op": "any"
       },
       "label": "Art & Galleries",
       "name": "osm_art_galleries",
-      "where": "(COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0))"
+      "where": "(COALESCE((COALESCE(amenity = 'arts_centre', 0)), 0) OR COALESCE((COALESCE(tourism IN ('gallery', 'artwork'), 0)), 0) OR COALESCE((COALESCE(shop = 'art', 0)), 0) OR COALESCE((COALESCE((artwork_type IS NOT NULL AND artwork_type <> ''), 0)), 0))"
     },
     {
       "category": "Services",
@@ -4263,22 +4737,52 @@
     {
       "category": "Services",
       "expr": {
-        "column": "amenity",
-        "op": "eq",
-        "value": "toilets"
+        "args": [
+          {
+            "column": "amenity",
+            "op": "eq",
+            "value": "toilets"
+          },
+          {
+            "column": "building",
+            "op": "eq",
+            "value": "toilets"
+          },
+          {
+            "column": "toilets",
+            "op": "eq",
+            "value": "yes"
+          }
+        ],
+        "op": "any"
       },
       "label": "Toilets",
       "name": "osm_toilets",
-      "where": "COALESCE(amenity = 'toilets', 0)"
+      "where": "(COALESCE((COALESCE(amenity = 'toilets', 0)), 0) OR COALESCE((COALESCE(building = 'toilets', 0)), 0) OR COALESCE((COALESCE(toilets = 'yes', 0)), 0))"
     },
     {
       "category": "Services",
       "expr": {
         "args": [
           {
-            "column": "amenity",
-            "op": "eq",
-            "value": "toilets"
+            "args": [
+              {
+                "column": "amenity",
+                "op": "eq",
+                "value": "toilets"
+              },
+              {
+                "column": "building",
+                "op": "eq",
+                "value": "toilets"
+              },
+              {
+                "column": "toilets",
+                "op": "eq",
+                "value": "yes"
+              }
+            ],
+            "op": "any"
           },
           {
             "column": "access",
@@ -4290,7 +4794,7 @@
       },
       "label": "Customer Toilets",
       "name": "osm_customer_toilets",
-      "where": "(COALESCE((COALESCE(amenity = 'toilets', 0)), 0) AND COALESCE((COALESCE(access = 'customers', 0)), 0))"
+      "where": "(COALESCE(((COALESCE((COALESCE(amenity = 'toilets', 0)), 0) OR COALESCE((COALESCE(building = 'toilets', 0)), 0) OR COALESCE((COALESCE(toilets = 'yes', 0)), 0))), 0) AND COALESCE((COALESCE(access = 'customers', 0)), 0))"
     },
     {
       "category": "Services",
@@ -4349,13 +4853,22 @@
     {
       "category": "Services",
       "expr": {
-        "column": "amenity",
-        "op": "eq",
-        "value": "public_bath"
+        "args": [
+          {
+            "column": "amenity",
+            "op": "eq",
+            "value": "public_bath"
+          },
+          {
+            "column": "bath_type",
+            "op": "present"
+          }
+        ],
+        "op": "any"
       },
       "label": "Public Baths",
       "name": "osm_public_baths",
-      "where": "COALESCE(amenity = 'public_bath', 0)"
+      "where": "(COALESCE((COALESCE(amenity = 'public_bath', 0)), 0) OR COALESCE((COALESCE((bath_type IS NOT NULL AND bath_type <> ''), 0)), 0))"
     },
     {
       "category": "Outdoors",
@@ -4430,15 +4943,14 @@
           },
           {
             "column": "museum",
-            "op": "eq",
-            "value": "yes"
+            "op": "present"
           }
         ],
         "op": "any"
       },
       "label": "Museums",
       "name": "osm_museums",
-      "where": "(COALESCE((COALESCE(tourism = 'museum', 0)), 0) OR COALESCE((COALESCE(museum = 'yes', 0)), 0))"
+      "where": "(COALESCE((COALESCE(tourism = 'museum', 0)), 0) OR COALESCE((COALESCE((museum IS NOT NULL AND museum <> ''), 0)), 0))"
     },
     {
       "category": "Outdoors",
@@ -4460,19 +4972,25 @@
             "op": "in",
             "values": [
               "theme_park",
-              "zoo"
+              "zoo",
+              "attraction"
             ]
           },
           {
             "column": "attraction",
             "op": "present"
+          },
+          {
+            "column": "leisure",
+            "op": "eq",
+            "value": "amusement_arcade"
           }
         ],
         "op": "any"
       },
       "label": "Theme Parks & Zoos",
       "name": "osm_theme_parks",
-      "where": "(COALESCE((COALESCE(tourism IN ('theme_park', 'zoo'), 0)), 0) OR COALESCE((COALESCE((attraction IS NOT NULL AND attraction <> ''), 0)), 0))"
+      "where": "(COALESCE((COALESCE(tourism IN ('theme_park', 'zoo', 'attraction'), 0)), 0) OR COALESCE((COALESCE((attraction IS NOT NULL AND attraction <> ''), 0)), 0) OR COALESCE((COALESCE(leisure = 'amusement_arcade', 0)), 0))"
     },
     {
       "category": "Outdoors",
@@ -4540,13 +5058,18 @@
             "column": "free_wifi",
             "op": "eq",
             "value": "yes"
+          },
+          {
+            "column": "internet_access_fee",
+            "op": "eq",
+            "value": "no"
           }
         ],
         "op": "any"
       },
       "label": "Free WiFi",
       "name": "osm_free_wifi",
-      "where": "(COALESCE((COALESCE(internet_access IN ('wlan', 'yes'), 0)), 0) OR COALESCE((COALESCE(wifi IN ('free', 'yes'), 0)), 0) OR COALESCE((COALESCE(free_wifi = 'yes', 0)), 0))"
+      "where": "(COALESCE((COALESCE(internet_access IN ('wlan', 'yes'), 0)), 0) OR COALESCE((COALESCE(wifi IN ('free', 'yes'), 0)), 0) OR COALESCE((COALESCE(free_wifi = 'yes', 0)), 0) OR COALESCE((COALESCE(internet_access_fee = 'no', 0)), 0))"
     },
     {
       "category": "Outdoors",
@@ -4621,7 +5144,10 @@
         "args": [
           {
             "column": "emergency",
-            "op": "present"
+            "op": "not_in",
+            "values": [
+              "no"
+            ]
           },
           {
             "column": "amenity",
@@ -4633,18 +5159,32 @@
       },
       "label": "Emergency Services",
       "name": "osm_emergency",
-      "where": "(COALESCE((COALESCE((emergency IS NOT NULL AND emergency <> ''), 0)), 0) OR COALESCE((COALESCE(amenity = 'fire_station', 0)), 0))"
+      "where": "(COALESCE((COALESCE(emergency NOT IN ('no'), 0)), 0) OR COALESCE((COALESCE(amenity = 'fire_station', 0)), 0))"
     },
     {
       "category": "Community",
       "expr": {
-        "column": "operator",
-        "op": "eq",
-        "value": "community"
+        "args": [
+          {
+            "column": "operator_type",
+            "op": "in",
+            "values": [
+              "community",
+              "public",
+              "private_non_profit"
+            ]
+          },
+          {
+            "column": "operator",
+            "op": "eq",
+            "value": "community"
+          }
+        ],
+        "op": "any"
       },
       "label": "Community Organisations",
       "name": "osm_community_orgs",
-      "where": "COALESCE(operator = 'community', 0)"
+      "where": "(COALESCE((COALESCE(operator_type IN ('community', 'public', 'private_non_profit'), 0)), 0) OR COALESCE((COALESCE(operator = 'community', 0)), 0))"
     },
     {
       "category": "Services",
@@ -4660,7 +5200,8 @@
             "op": "in",
             "values": [
               "embassy",
-              "consulate"
+              "consulate",
+              "honorary_consulate"
             ]
           }
         ],
@@ -4668,7 +5209,7 @@
       },
       "label": "Embassies & Consulates",
       "name": "osm_embassies",
-      "where": "(COALESCE((COALESCE(office = 'diplomatic', 0)), 0) OR COALESCE((COALESCE(diplomatic IN ('embassy', 'consulate'), 0)), 0))"
+      "where": "(COALESCE((COALESCE(office = 'diplomatic', 0)), 0) OR COALESCE((COALESCE(diplomatic IN ('embassy', 'consulate', 'honorary_consulate'), 0)), 0))"
     },
     {
       "category": "Other",
@@ -4693,12 +5234,21 @@
     {
       "category": "Other",
       "expr": {
-        "column": "power",
-        "op": "present"
+        "args": [
+          {
+            "column": "power",
+            "op": "present"
+          },
+          {
+            "column": "power_supply",
+            "op": "present"
+          }
+        ],
+        "op": "any"
       },
       "label": "Power Infrastructure",
       "name": "osm_power",
-      "where": "COALESCE((power IS NOT NULL AND power <> ''), 0)"
+      "where": "(COALESCE((COALESCE((power IS NOT NULL AND power <> ''), 0)), 0) OR COALESCE((COALESCE((power_supply IS NOT NULL AND power_supply <> ''), 0)), 0))"
     },
     {
       "category": "Other",
@@ -4880,13 +5430,18 @@
           {
             "column": "water",
             "op": "present"
+          },
+          {
+            "column": "amenity",
+            "op": "eq",
+            "value": "watering_place"
           }
         ],
         "op": "any"
       },
       "label": "Water",
       "name": "osm_water",
-      "where": "(COALESCE((COALESCE(natural IN ('water', 'bay', 'strait'), 0)), 0) OR COALESCE((COALESCE(landuse IN ('reservoir', 'basin'), 0)), 0) OR COALESCE((COALESCE((water IS NOT NULL AND water <> ''), 0)), 0))"
+      "where": "(COALESCE((COALESCE(natural IN ('water', 'bay', 'strait'), 0)), 0) OR COALESCE((COALESCE(landuse IN ('reservoir', 'basin'), 0)), 0) OR COALESCE((COALESCE((water IS NOT NULL AND water <> ''), 0)), 0) OR COALESCE((COALESCE(amenity = 'watering_place', 0)), 0))"
     },
     {
       "category": "Outdoors",
@@ -4966,18 +5521,37 @@
     {
       "category": "Outdoors",
       "expr": {
-        "column": "tourism",
-        "op": "in",
-        "values": [
-          "camp_site",
-          "camp_pitch",
-          "alpine_hut",
-          "wilderness_hut"
-        ]
+        "args": [
+          {
+            "column": "tourism",
+            "op": "in",
+            "values": [
+              "camp_site",
+              "camp_pitch",
+              "alpine_hut",
+              "wilderness_hut",
+              "picnic_site"
+            ]
+          },
+          {
+            "column": "building",
+            "op": "in",
+            "values": [
+              "hut",
+              "cabin"
+            ]
+          },
+          {
+            "column": "tents",
+            "op": "eq",
+            "value": "yes"
+          }
+        ],
+        "op": "any"
       },
       "label": "Camping",
       "name": "osm_camping",
-      "where": "COALESCE(tourism IN ('camp_site', 'camp_pitch', 'alpine_hut', 'wilderness_hut'), 0)"
+      "where": "(COALESCE((COALESCE(tourism IN ('camp_site', 'camp_pitch', 'alpine_hut', 'wilderness_hut', 'picnic_site'), 0)), 0) OR COALESCE((COALESCE(building IN ('hut', 'cabin'), 0)), 0) OR COALESCE((COALESCE(tents = 'yes', 0)), 0))"
     },
     {
       "category": "Outdoors",
@@ -5037,27 +5611,61 @@
             "column": "amenity",
             "op": "eq",
             "value": "hunting_stand"
+          },
+          {
+            "column": "tower_type",
+            "op": "eq",
+            "value": "observation"
           }
         ],
         "op": "any"
       },
       "label": "Wildlife Hides",
       "name": "osm_wildlife_hides",
-      "where": "(COALESCE((COALESCE(leisure IN ('wildlife_hide', 'bird_hide'), 0)), 0) OR COALESCE((COALESCE(amenity = 'hunting_stand', 0)), 0))"
+      "where": "(COALESCE((COALESCE(leisure IN ('wildlife_hide', 'bird_hide'), 0)), 0) OR COALESCE((COALESCE(amenity = 'hunting_stand', 0)), 0) OR COALESCE((COALESCE(tower_type = 'observation', 0)), 0))"
     },
     {
       "category": "Sports",
       "expr": {
-        "column": "leisure",
-        "op": "in",
-        "values": [
-          "sports_centre",
-          "sports_hall"
-        ]
+        "args": [
+          {
+            "column": "leisure",
+            "op": "in",
+            "values": [
+              "sports_centre",
+              "sports_hall",
+              "fitness_station",
+              "fitness_centre",
+              "track"
+            ]
+          },
+          {
+            "column": "shop",
+            "op": "eq",
+            "value": "sports"
+          },
+          {
+            "column": "club",
+            "op": "eq",
+            "value": "sport"
+          },
+          {
+            "column": "sport",
+            "op": "token",
+            "values": [
+              "athletics",
+              "gymnastics",
+              "multi",
+              "fitness",
+              "running"
+            ]
+          }
+        ],
+        "op": "any"
       },
       "label": "Sports Centres",
       "name": "osm_sports_center",
-      "where": "COALESCE(leisure IN ('sports_centre', 'sports_hall'), 0)"
+      "where": "(COALESCE((COALESCE(leisure IN ('sports_centre', 'sports_hall', 'fitness_station', 'fitness_centre', 'track'), 0)), 0) OR COALESCE((COALESCE(shop = 'sports', 0)), 0) OR COALESCE((COALESCE(club = 'sport', 0)), 0) OR COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',athletics,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',gymnastics,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',multi,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',fitness,') > 0 OR instr(',' || replace(replace(COALESCE(sport, ''), ';', ','), ' ', '') || ',', ',running,') > 0), 0)), 0))"
     },
     {
       "category": "Sports",
@@ -5524,12 +6132,22 @@
     {
       "category": "Transport",
       "expr": {
-        "column": "public_transport",
-        "op": "present"
+        "args": [
+          {
+            "column": "public_transport",
+            "op": "present"
+          },
+          {
+            "column": "shelter_type",
+            "op": "eq",
+            "value": "public_transport"
+          }
+        ],
+        "op": "any"
       },
       "label": "Public Transport Stops",
       "name": "osm_public_transport",
-      "where": "COALESCE((public_transport IS NOT NULL AND public_transport <> ''), 0)"
+      "where": "(COALESCE((COALESCE((public_transport IS NOT NULL AND public_transport <> ''), 0)), 0) OR COALESCE((COALESCE(shelter_type = 'public_transport', 0)), 0))"
     },
     {
       "category": "Transport",
@@ -5824,12 +6442,14 @@
       "category": "Attributes",
       "expr": {
         "column": "covered",
-        "op": "eq",
-        "value": "yes"
+        "op": "not_in",
+        "values": [
+          "no"
+        ]
       },
       "label": "Covered",
       "name": "osm_covered",
-      "where": "COALESCE(covered = 'yes', 0)"
+      "where": "COALESCE(covered NOT IN ('no'), 0)"
     },
     {
       "category": "Attributes",
@@ -5929,8 +6549,10 @@
         "args": [
           {
             "column": "seasonal",
-            "op": "eq",
-            "value": "yes"
+            "op": "not_in",
+            "values": [
+              "no"
+            ]
           },
           {
             "column": "intermittent",
@@ -5942,7 +6564,7 @@
       },
       "label": "Seasonal & Intermittent",
       "name": "osm_seasonal",
-      "where": "(COALESCE((COALESCE(seasonal = 'yes', 0)), 0) OR COALESCE((COALESCE(intermittent = 'yes', 0)), 0))"
+      "where": "(COALESCE((COALESCE(seasonal NOT IN ('no'), 0)), 0) OR COALESCE((COALESCE(intermittent = 'yes', 0)), 0))"
     },
     {
       "category": "Attributes",
@@ -6515,15 +7137,25 @@
     {
       "category": "Food & Drink",
       "expr": {
-        "column": "cuisine",
-        "op": "token",
-        "values": [
-          "seafood"
-        ]
+        "args": [
+          {
+            "column": "cuisine",
+            "op": "token",
+            "values": [
+              "seafood"
+            ]
+          },
+          {
+            "column": "shop",
+            "op": "eq",
+            "value": "seafood"
+          }
+        ],
+        "op": "any"
       },
       "label": "Seafood",
       "name": "osm_cuisine_seafood",
-      "where": "COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',seafood,') > 0), 0)"
+      "where": "(COALESCE((COALESCE((instr(',' || replace(replace(COALESCE(cuisine, ''), ';', ','), ' ', '') || ',', ',seafood,') > 0), 0)), 0) OR COALESCE((COALESCE(shop = 'seafood', 0)), 0))"
     },
     {
       "category": "Food & Drink",
@@ -6679,10 +7311,13 @@
     "advertising",
     "aerodrome:type",
     "atm",
+    "artwork_type",
     "attraction",
     "bar",
     "barrier",
+    "bath:type",
     "bench",
+    "brewery",
     "bicycle",
     "bicycle_parking",
     "building",
@@ -6690,10 +7325,15 @@
     "bus",
     "caravans",
     "castle_type",
+    "club",
+    "construction",
     "covered",
     "craft",
     "cuisine",
     "delivery",
+    "denomination",
+    "diet:vegetarian",
+    "diet:vegan",
     "denotation",
     "diplomatic",
     "disused",
@@ -6708,7 +7348,10 @@
     "fireplace",
     "foot",
     "free_wifi",
+    "government",
+    "harbour:category",
     "healthcare",
+    "healthcare:speciality",
     "highway",
     "historic",
     "horse",
@@ -6716,6 +7359,7 @@
     "information",
     "intermittent",
     "internet_access",
+    "internet_access:fee",
     "landuse",
     "leisure",
     "male",
@@ -6731,10 +7375,12 @@
     "office",
     "opening_hours",
     "operator",
+    "operator:type",
     "outdoor_seating",
     "parking",
     "place",
     "power",
+    "power_supply",
     "public",
     "public_transport",
     "railway",
@@ -6743,14 +7389,20 @@
     "reservation",
     "residential",
     "ruins",
+    "sanitary_dump_station",
     "seasonal",
+    "second_hand",
     "service",
+    "shelter",
+    "shelter_type",
     "shop",
     "smoking",
     "sport",
     "takeaway",
+    "tents",
     "toilets",
     "tourism",
+    "tower:type",
     "vegetarian",
     "vegan",
     "vehicle",

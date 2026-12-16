@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn embedded_catalog_has_all_layers() {
         let catalog = Catalog::load_embedded().unwrap();
-        assert_eq!(catalog.layers.len(), 222);
+        assert_eq!(catalog.layers.len(), 224);
         assert_eq!(catalog.layers[0].name, "osm_ambiguous_buildings");
     }
 
@@ -215,5 +215,37 @@ mod tests {
         let index = catalog.layer_index("osm_building_height_30m").unwrap();
         let tags = catalog.normalize_tags([("building:levels", "12")]);
         assert!(catalog.layers[index].expr.eval(&tags));
+    }
+
+    #[test]
+    fn recovered_mapping_fixes_match_expected_tags() {
+        let catalog = Catalog::load_embedded().unwrap();
+        let matches = |layer: &str, tags: &[(&str, &str)]| {
+            let index = catalog.layer_index(layer).unwrap();
+            let normalized = catalog.normalize_tags(tags.iter().copied());
+            catalog.layers[index].expr.eval(&normalized)
+        };
+        let cases: &[(&str, &[(&str, &str)], bool)] = &[
+            ("osm_nightclubs", &[("amenity", "nightclub")], true),
+            ("osm_fashion_beauty", &[("shop", "clothes")], true),
+            ("osm_fashion_beauty", &[("shop", "beauty")], true),
+            ("osm_vegetarian", &[("diet:vegetarian", "yes")], true),
+            ("osm_vegetarian", &[("diet:vegan", "only")], true),
+            ("osm_community_orgs", &[("operator:type", "private_non_profit")], true),
+            ("osm_cuisine_seafood", &[("shop", "seafood")], true),
+            ("osm_schools", &[("amenity", "driving_school")], true),
+            ("osm_hospitals", &[("healthcare:speciality", "cardiology")], true),
+            ("osm_emergency", &[("emergency", "yes")], true),
+            ("osm_emergency", &[("emergency", "no")], false),
+            ("osm_covered", &[("covered", "partial")], true),
+            ("osm_covered", &[("covered", "no")], false),
+            ("osm_seasonal", &[("seasonal", "summer")], true),
+            ("osm_seasonal", &[("seasonal", "no")], false),
+            ("osm_power", &[("power_supply", "yes")], true),
+            ("osm_construction", &[("construction", "residential")], true),
+        ];
+        for &(layer, tags, expected) in cases {
+            assert_eq!(matches(layer, tags), expected, "{layer} with {tags:?}");
+        }
     }
 }
