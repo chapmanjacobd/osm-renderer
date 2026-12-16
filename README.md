@@ -13,6 +13,9 @@ apps/osm-renderer/target/release/osm-renderer \
 ```
 
 The CLI supports the same arguments as `scripts/render-geotiff-cogs.py`.
+`--pipeline in-memory` is the original all-nodes-in-memory path (default).
+`--pipeline streaming` skips the node index by reading a PBF prepared with
+`osmium add-locations-to-ways`; see [docs/planet-rendering.md](../../docs/planet-rendering.md).
 Feature geometries are spooled by matching layer while the extract is read
 once, then layers are rasterized in parallel into sparse 512 px blocks.
 Overview pages use clipped SUM sampling and are written directly as a tiled

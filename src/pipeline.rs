@@ -15,6 +15,14 @@ use crate::raster::{
 };
 use crate::tiff_writer::write_cog_source;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum PipelineMode {
+    /// All node coordinates in memory, single-extract spool (legacy path)
+    InMemory,
+    /// Use LocationsOnWays from a preprocessed PBF and skip the node index
+    Streaming,
+}
+
 pub struct RenderOptions {
     pub osm_input: PathBuf,
     pub output_dir: PathBuf,
@@ -25,6 +33,7 @@ pub struct RenderOptions {
     pub work_dir: Option<PathBuf>,
     pub keep_work: bool,
     pub verbose: u8,
+    pub pipeline: PipelineMode,
 }
 
 #[derive(Debug, Default)]
@@ -142,6 +151,7 @@ struct RelationCollector<'a> {
     relations: Vec<RelationRecord>,
     needed_way_ids: HashSet<i64>,
     multipolygon_way_ids: HashSet<i64>,
+    needed_node_ids: HashSet<i64>,
 }
 
 impl<'a> OsmHandler for RelationCollector<'a> {
@@ -149,7 +159,13 @@ impl<'a> OsmHandler for RelationCollector<'a> {
         Ok(())
     }
 
-    fn on_way(&mut self, _id: i64, _refs: Vec<i64>, _tags: TagPairs) -> Result<()> {
+    fn on_way(
+        &mut self,
+        _id: i64,
+        _refs: Vec<i64>,
+        _locations: Option<Vec<(f64, f64)>>,
+        _tags: TagPairs,
+    ) -> Result<()> {
         Ok(())
     }
 
@@ -189,6 +205,8 @@ impl<'a> OsmHandler for RelationCollector<'a> {
                 if is_multipolygon {
                     self.multipolygon_way_ids.insert(member.id);
                 }
+            } else if member.member_type == MemberType::Node {
+                self.needed_node_ids.insert(member.id);
             }
         }
         self.relations.push(RelationRecord {
@@ -239,8 +257,11 @@ struct SpoolHandler<'a> {
     verbose: u8,
     needed_way_ids: &'a HashSet<i64>,
     multipolygon_way_ids: &'a HashSet<i64>,
+    needed_node_ids: &'a HashSet<i64>,
     relation_ways: HashMap<i64, WayData>,
     relations: &'a [RelationRecord],
+    streaming: bool,
+    located_ways: usize,
 }
 
 impl<'a> OsmHandler for SpoolHandler<'a> {
@@ -252,7 +273,9 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         tags: TagPairs,
     ) -> Result<()> {
         let projected = project(lon, lat);
-        self.node_coords.insert(id, projected);
+        if !self.streaming || self.needed_node_ids.contains(&id) {
+            self.node_coords.insert(id, projected);
+        }
         if tags.is_empty() {
             return Ok(());
         }
@@ -278,6 +301,7 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         &mut self,
         id: i64,
         refs: Vec<i64>,
+        locations: Option<Vec<(f64, f64)>>,
         tags: TagPairs,
     ) -> Result<()> {
         if refs.is_empty() {
@@ -299,12 +323,26 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         if !needed_for_relation && !needed_for_layer {
             return Ok(());
         }
-        let mut points = Vec::with_capacity(refs.len());
-        for reference in &refs {
-            if let Some(&coordinate) = self.node_coords.get(reference) {
-                points.push(coordinate);
+        let points: Vec<(f64, f64)> = if self.streaming {
+            let Some(locations) = locations else {
+                bail!(
+                    "streaming pipeline requires LocationsOnWays; run osmium add-locations-to-ways first"
+                );
+            };
+            self.located_ways += 1;
+            locations
+                .into_iter()
+                .map(|(lon, lat)| project(lon, lat))
+                .collect()
+        } else {
+            let mut points = Vec::with_capacity(refs.len());
+            for reference in &refs {
+                if let Some(&coordinate) = self.node_coords.get(reference) {
+                    points.push(coordinate);
+                }
             }
-        }
+            points
+        };
         if points.len() < 2 {
             if self.verbose > 1 {
                 eprintln!("DEBUG: skipping way {} with unresolved nodes", id);
@@ -587,11 +625,14 @@ fn render_in_work_dir(
         relations: Vec::new(),
         needed_way_ids: HashSet::new(),
         multipolygon_way_ids: HashSet::new(),
+        needed_node_ids: HashSet::new(),
     };
     read_elements(&options.osm_input, &mut collector)?;
     let relations = collector.relations;
     let needed_way_ids = collector.needed_way_ids;
     let multipolygon_way_ids = collector.multipolygon_way_ids;
+    let needed_node_ids = collector.needed_node_ids;
+    let streaming = options.pipeline == PipelineMode::Streaming;
     let spooler = Spooler::new(selected_layers, &spool_dir)?;
     let mut handler = SpoolHandler {
         catalog,
@@ -602,10 +643,18 @@ fn render_in_work_dir(
         verbose: options.verbose,
         needed_way_ids: &needed_way_ids,
         multipolygon_way_ids: &multipolygon_way_ids,
+        needed_node_ids: &needed_node_ids,
         relation_ways: HashMap::new(),
         relations: &relations,
+        streaming,
+        located_ways: 0,
     };
     read_elements(&options.osm_input, &mut handler)?;
+    if streaming && handler.located_ways == 0 {
+        bail!(
+            "streaming pipeline requires LocationsOnWays; run osmium add-locations-to-ways first"
+        );
+    }
     handler.spool_relations()?;
     handler.spooler.flush()?;
     drop(handler.node_coords);

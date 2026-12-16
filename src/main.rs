@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use osm_renderer::geo::parse_bbox;
-use osm_renderer::pipeline::{run, RenderOptions};
+use osm_renderer::pipeline::{run, PipelineMode, RenderOptions};
 
 #[derive(Debug, Parser)]
 #[command(about = "Render high-detail OSM count COGs for geotiff_server/Terracotta")]
@@ -30,6 +30,9 @@ struct Args {
     /// Keep temporary working files
     #[arg(long)]
     keep_work: bool,
+    /// Rendering pipeline: in-memory node index or locations-on-ways streaming
+    #[arg(long, value_enum, default_value_t = PipelineMode::InMemory)]
+    pipeline: PipelineMode,
     /// Increase logging verbosity (repeat for subprocess output)
     #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count)]
     verbose: u8,
@@ -65,6 +68,7 @@ fn main() -> ExitCode {
         work_dir: args.work_dir,
         keep_work: args.keep_work,
         verbose: args.verbose,
+        pipeline: args.pipeline,
     };
     match run(&options) {
         Ok(_) => ExitCode::SUCCESS,

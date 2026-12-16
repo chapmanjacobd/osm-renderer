@@ -35,6 +35,7 @@ pub trait OsmHandler {
         &mut self,
         id: i64,
         refs: Vec<i64>,
+        locations: Option<Vec<(f64, f64)>>,
         tags: TagPairs,
     ) -> Result<()>;
     fn on_relation(
@@ -78,11 +79,21 @@ fn read_pbf(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
             }
             Element::Way(way) => {
                 let refs: Vec<i64> = way.refs().collect();
+                let location_iter = way.node_locations();
+                let locations = if location_iter.len() > 0 {
+                    Some(
+                        location_iter
+                            .map(|location| (location.lon(), location.lat()))
+                            .collect(),
+                    )
+                } else {
+                    None
+                };
                 let tags: TagPairs = way
                     .tags()
                     .map(|(key, value)| (key.to_string(), value.to_string()))
                     .collect();
-                let _ = handler.on_way(way.id(), refs, tags);
+                let _ = handler.on_way(way.id(), refs, locations, tags);
             }
             Element::Relation(relation) => {
                 let members: Vec<RelationMember> = relation
@@ -194,7 +205,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                             tags: Vec::new(),
                         };
                         if is_empty {
-                            handler.on_way(id, Vec::new(), Vec::new())?;
+                            handler.on_way(id, Vec::new(), None, Vec::new())?;
                             current = Current::None;
                         }
                     }
@@ -266,7 +277,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                     ("way", Current::Way { id, refs, tags }) => {
                         let refs = std::mem::take(refs);
                         let tags = std::mem::take(tags);
-                        handler.on_way(*id, refs, tags)?;
+                        handler.on_way(*id, refs, None, tags)?;
                         current = Current::None;
                     }
                     ("relation", Current::Relation { id, members, tags }) => {

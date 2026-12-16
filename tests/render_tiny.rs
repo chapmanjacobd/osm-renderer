@@ -44,6 +44,106 @@ const TINY_OSM: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </osm>
 "#;
 
+fn osmium_build_located_pbf(osm: &Path, dir: &Path) -> PathBuf {
+    let plain = dir.join("tiny.osm.pbf");
+    let located = dir.join("tiny-located.osm.pbf");
+    let cat = Command::new("osmium")
+        .arg("cat")
+        .arg("-O")
+        .arg("-o")
+        .arg(&plain)
+        .arg(osm)
+        .output()
+        .unwrap();
+    assert!(cat.status.success(), "{:?}", cat);
+    let add = Command::new("osmium")
+        .arg("add-locations-to-ways")
+        .arg("-O")
+        .arg("-i")
+        .arg("flex_mem")
+        .arg("-o")
+        .arg(&located)
+        .arg(&plain)
+        .output()
+        .unwrap();
+    assert!(add.status.success(), "{:?}", add);
+    located
+}
+
+#[test]
+fn streaming_pipeline_matches_in_memory_for_locations_on_ways() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let located = osmium_build_located_pbf(&osm, temp.path());
+    let output_dir = temp.path().join("streaming");
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--pipeline")
+        .arg("streaming")
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("1")
+        .arg("--layers")
+        .arg("osm_cafes,osm_ambiguous_buildings,osm_residential")
+        .arg(&located)
+        .arg(&output_dir)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        band_value(&output_dir.join("osm_cafes.tif"), "-87.650", "41.880"),
+        1
+    );
+    assert_eq!(
+        band_value(
+            &output_dir.join("osm_ambiguous_buildings.tif"),
+            "-87.650",
+            "41.883"
+        ),
+        1
+    );
+    assert_eq!(
+        band_value(&output_dir.join("osm_residential.tif"), "-87.640", "41.883"),
+        1
+    );
+}
+
+#[test]
+fn streaming_pipeline_rejects_ways_without_locations() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let plain = temp.path().join("plain.pbf");
+    let cat = Command::new("osmium")
+        .arg("cat")
+        .arg("-O")
+        .arg("-o")
+        .arg(&plain)
+        .arg(&osm)
+        .output()
+        .unwrap();
+    assert!(cat.status.success());
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--pipeline")
+        .arg("streaming")
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .args(["--layers", "osm_residential"])
+        .arg(&plain)
+        .arg(temp.path().join("out"))
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("LocationsOnWays"));
+}
+
 fn tiny_osm(dir: &Path) -> PathBuf {
     let path = dir.join("tiny.osm");
     fs::write(&path, TINY_OSM).unwrap();
