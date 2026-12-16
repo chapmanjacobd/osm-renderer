@@ -19,8 +19,6 @@ pub enum ScoreConnectivity {
     Four,
     #[value(name = "8")]
     Eight,
-    #[value(name = "16")]
-    Sixteen,
     #[value(name = "24")]
     TwentyFour,
 }
@@ -30,7 +28,6 @@ impl ScoreConnectivity {
         match self {
             Self::Four => "4",
             Self::Eight => "8",
-            Self::Sixteen => "16",
             Self::TwentyFour => "24",
         }
     }
@@ -479,61 +476,38 @@ pub fn kernel_score_float(
 }
 
 fn score_connectivity_offsets(connectivity: ScoreConnectivity) -> Vec<(i32, i32)> {
-    let mut offsets = vec![(0, 0)];
-    if matches!(connectivity, ScoreConnectivity::TwentyFour) {
-        for dy in -2..=2 {
-            for dx in -2..=2 {
-                if dx != 0 || dy != 0 {
+    match connectivity {
+        ScoreConnectivity::Four => vec![(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)],
+        ScoreConnectivity::Eight => {
+            let mut offsets = Vec::with_capacity(9);
+            for dy in -1..=1 {
+                for dx in -1..=1 {
                     offsets.push((dx, dy));
                 }
             }
+            offsets
         }
-        return offsets;
-    }
-    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-        offsets.push((dx, dy));
-    }
-    if matches!(connectivity, ScoreConnectivity::Eight | ScoreConnectivity::Sixteen) {
-        for (dx, dy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
-            offsets.push((dx, dy));
-        }
-    }
-    if matches!(connectivity, ScoreConnectivity::Sixteen) {
-        for (dx, dy) in [
-            (1, 2),
-            (1, -2),
-            (-1, 2),
-            (-1, -2),
-            (2, 1),
-            (2, -1),
-            (-2, 1),
-            (-2, -1),
-        ] {
-            offsets.push((dx, dy));
+        ScoreConnectivity::TwentyFour => {
+            let mut offsets = Vec::with_capacity(25);
+            for dy in -2..=2 {
+                for dx in -2..=2 {
+                    offsets.push((dx, dy));
+                }
+            }
+            offsets
         }
     }
-    offsets
 }
 
 fn convolve_score_neighborhood(
     raster: &SparseRaster,
-    extent: &Extent,
-    sigma_m: f64,
     connectivity: ScoreConnectivity,
 ) -> SparseFloatRaster {
     let mut output = SparseFloatRaster::new(raster.width, raster.height);
     if raster.is_empty() {
         return output;
     }
-    let sigma_px = sigma_m / extent.resolution;
-    let weighted_offsets: Vec<(i32, i32, f32)> = score_connectivity_offsets(connectivity)
-        .into_iter()
-        .map(|(dx, dy)| {
-            let distance_sq = f64::from(dx * dx + dy * dy);
-            let weight = (-distance_sq / (2.0 * sigma_px * sigma_px)).exp() as f32;
-            (dx, dy, weight)
-        })
-        .collect();
+    let offsets = score_connectivity_offsets(connectivity);
     for (&(tx, ty), tile) in &raster.tiles {
         let tile_x0 = i64::from(tx) * BLOCK_SIZE as i64;
         let tile_y0 = i64::from(ty) * BLOCK_SIZE as i64;
@@ -552,8 +526,8 @@ fn convolve_score_neighborhood(
                     break;
                 }
                 let value = f32::from(value);
-                for &(dx, dy, weight) in &weighted_offsets {
-                    output.add(x + i64::from(dx), y + i64::from(dy), value * weight);
+                for &(dx, dy) in &offsets {
+                    output.add(x + i64::from(dx), y + i64::from(dy), value);
                 }
             }
         }
@@ -590,21 +564,17 @@ fn quantize_float_raster(source: &SparseFloatRaster) -> SparseRaster {
 
 pub fn kernel_score_connectivity(
     raster: &SparseRaster,
-    extent: &Extent,
-    sigma_m: f64,
     connectivity: ScoreConnectivity,
 ) -> SparseRaster {
-    let values = convolve_score_neighborhood(raster, extent, sigma_m, connectivity);
+    let values = convolve_score_neighborhood(raster, connectivity);
     quantize_float_raster(&values)
 }
 
 pub fn kernel_score_connectivity_float(
     raster: &SparseRaster,
-    extent: &Extent,
-    sigma_m: f64,
     connectivity: ScoreConnectivity,
 ) -> SparseFloatRaster {
-    convolve_score_neighborhood(raster, extent, sigma_m, connectivity)
+    convolve_score_neighborhood(raster, connectivity)
 }
 
 fn pixel_to_world(extent: &Extent, x: f64, y: f64) -> (f64, f64) {
@@ -1048,42 +1018,31 @@ mod tests {
     }
 
     #[test]
-    fn kernel_score_connectivity_limits_neighbor_shape() {
+    fn kernel_score_connectivity_uses_uniform_box_sums() {
         let mut raster = SparseRaster::new(11, 11);
         raster.burn(5, 5);
 
-        let eight = kernel_score_connectivity_float(
-            &raster,
-            &density_extent(11, 11),
-            1.0,
-            ScoreConnectivity::Eight,
-        );
-        assert!((float_pixel(&eight, 5, 5) - 1.0).abs() < 1e-6);
-        assert!((float_pixel(&eight, 6, 5) - 0.606_530_66).abs() < 1e-5);
-        assert!((float_pixel(&eight, 6, 6) - 0.367_879_44).abs() < 1e-5);
+        let eight = kernel_score_connectivity_float(&raster, ScoreConnectivity::Eight);
+        assert_eq!(float_pixel(&eight, 5, 5), 1.0);
+        assert_eq!(float_pixel(&eight, 6, 5), 1.0);
+        assert_eq!(float_pixel(&eight, 5, 6), 1.0);
+        assert_eq!(float_pixel(&eight, 6, 6), 1.0);
         assert_eq!(float_pixel(&eight, 7, 5), 0.0);
         assert_eq!(float_pixel(&eight, 7, 6), 0.0);
 
-        let sixteen = kernel_score_connectivity_float(
-            &raster,
-            &density_extent(11, 11),
-            1.0,
-            ScoreConnectivity::Sixteen,
-        );
-        assert!((float_pixel(&sixteen, 7, 6) - 0.082_084_999).abs() < 1e-5);
-        assert!((float_pixel(&sixteen, 6, 7) - 0.082_084_999).abs() < 1e-5);
-        assert_eq!(float_pixel(&sixteen, 7, 5), 0.0);
+        raster.burn(6, 5);
+        let eight = kernel_score_connectivity_float(&raster, ScoreConnectivity::Eight);
+        assert_eq!(float_pixel(&eight, 5, 5), 2.0);
+        assert_eq!(float_pixel(&eight, 6, 5), 2.0);
+        assert_eq!(float_pixel(&eight, 7, 5), 1.0);
 
         assert_eq!(score_connectivity_offsets(ScoreConnectivity::TwentyFour).len(), 25);
-        let twenty_four = kernel_score_connectivity_float(
-            &raster,
-            &density_extent(11, 11),
-            1.0,
-            ScoreConnectivity::TwentyFour,
-        );
-        assert!((float_pixel(&twenty_four, 7, 5) - 0.135_335_28).abs() < 1e-5);
-        assert!((float_pixel(&twenty_four, 7, 7) - 0.018_315_639).abs() < 1e-5);
-        assert_eq!(float_pixel(&twenty_four, 8, 5), 0.0);
+        let twenty_four = kernel_score_connectivity_float(&raster, ScoreConnectivity::TwentyFour);
+        assert_eq!(float_pixel(&twenty_four, 7, 5), 2.0);
+        assert_eq!(float_pixel(&twenty_four, 8, 5), 1.0);
+        assert_eq!(float_pixel(&twenty_four, 8, 7), 1.0);
+        assert_eq!(float_pixel(&twenty_four, 9, 5), 0.0);
+        assert_eq!(float_pixel(&twenty_four, 9, 7), 0.0);
     }
 
     #[test]

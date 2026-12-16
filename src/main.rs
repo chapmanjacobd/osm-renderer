@@ -52,7 +52,7 @@ struct Args {
     /// Gaussian sigma in metres for --score (default: resolution)
     #[arg(long)]
     score_sigma_m: Option<f64>,
-    /// Restrict --score to 4-, 8-, 16-, or 24-connected neighbor cells
+    /// Restrict --score to a uniform 4-, 8- (3x3), or 24-connected (5x5) box sum
     #[arg(long, value_enum)]
     score_connectivity: Option<ScoreConnectivity>,
     /// Increase logging verbosity (repeat for subprocess output)
@@ -92,6 +92,10 @@ fn main() -> ExitCode {
         && !args.score
     {
         eprintln!("ERROR: score options require --score");
+        return ExitCode::from(2);
+    }
+    if args.score_sigma_m.is_some() && args.score_connectivity.is_some() {
+        eprintln!("ERROR: --score-sigma-m cannot be combined with --score-connectivity");
         return ExitCode::from(2);
     }
     if let Some(sigma) = args.density_sigma_m

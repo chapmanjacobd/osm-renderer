@@ -426,6 +426,25 @@ fn score_connectivity_mode_uses_connected_neighbors() {
 }
 
 #[test]
+fn score_connectivity_16_is_rejected() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--score")
+        .arg("--score-connectivity")
+        .arg("16")
+        .arg(&osm)
+        .arg(temp.path().join("out"))
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+}
+
+#[test]
 fn density_sigma_requires_density_mode() {
     let temp = TempDir::new().unwrap();
     let osm = tiny_osm(temp.path());

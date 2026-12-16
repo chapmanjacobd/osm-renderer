@@ -581,6 +581,9 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
     {
         bail!("score options require score mode");
     }
+    if options.score_sigma_m.is_some() && options.score_connectivity.is_some() {
+        bail!("score sigma cannot be combined with score connectivity");
+    }
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
     if density_sigma_m <= 0.0 || !density_sigma_m.is_finite() {
         bail!("density sigma must be positive");
@@ -606,8 +609,7 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
         if options.score {
             if let Some(connectivity) = options.score_connectivity {
                 eprintln!(
-                    "INFO: kernel score enabled (sigma {}m, {}-connected, {output})",
-                    score_sigma_m,
+                    "INFO: box score enabled ({}-connected, {output})",
                     connectivity.label()
                 );
             } else {
@@ -747,12 +749,7 @@ fn render_in_work_dir(
                     predictor = "PREDICTOR=3";
                 } else if options.score && options.score_float {
                     let score = if let Some(connectivity) = options.score_connectivity {
-                        kernel_score_connectivity_float(
-                            &raster,
-                            &extent,
-                            score_sigma_m,
-                            connectivity,
-                        )
+                        kernel_score_connectivity_float(&raster, connectivity)
                     } else {
                         kernel_score_float(&raster, &extent, score_sigma_m)
                     };
@@ -768,12 +765,7 @@ fn render_in_work_dir(
                         .filter(|_| options.score)
                     {
                         (
-                            kernel_score_connectivity(
-                                &raster,
-                                &extent,
-                                score_sigma_m,
-                                connectivity,
-                            ),
+                            kernel_score_connectivity(&raster, connectivity),
                             DownsampleMode::Average,
                         )
                     } else if options.score {

@@ -28,9 +28,9 @@ nonzero cell contributes `count * exp(-d² / (2σ²))` to every cell within the
 kernel cutoff, including other known cells. This is a score field rather than a
 count field, so nearby cells can boost each other. `--score-sigma-m` sets the
 bandwidth and `--score-float` selects `Float32` output. Use
-`--score-connectivity 4|8|16|24` to restrict the kernel to cardinal, Moore,
-4+diagonal+knight, or 5x5 (all 24 neighbors within two cells) support instead
-of the full Gaussian support. Density and
+`--score-connectivity 4|8|24` replaces the Gaussian score with a uniform box
+sum over a 4-connected plus (5 cells), 8-connected 3x3 block (9 cells), or
+24-connected 5x5 block (25 cells). Density and
 score modes both keep `NoData=0` and average non-empty pixels in overviews;
 raw count output remains the default.
 Feature geometries are spooled by matching layer while the extract is read
