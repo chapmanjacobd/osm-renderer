@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use osm_renderer::geo::parse_bbox;
 use osm_renderer::pipeline::{run, PipelineMode, RenderOptions};
-use osm_renderer::raster::{ScoreConnectivity, ScoreVariant};
+use osm_renderer::raster::ScoreConnectivity;
 
 #[derive(Debug, Parser)]
 #[command(about = "Render high-detail OSM count COGs for geotiff_server/Terracotta")]
@@ -55,9 +55,6 @@ struct Args {
     /// Restrict --score to a uniform 4-, 8- (3x3), or 24-connected (5x5) box sum
     #[arg(long, value_enum)]
     score_connectivity: Option<ScoreConnectivity>,
-    /// Score variant for connected boxes: box, max-plus, damp, or weighted
-    #[arg(long, value_enum)]
-    score_variant: Option<ScoreVariant>,
     /// Increase logging verbosity (repeat for subprocess output)
     #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count)]
     verbose: u8,
@@ -101,10 +98,6 @@ fn main() -> ExitCode {
         eprintln!("ERROR: --score-sigma-m cannot be combined with --score-connectivity");
         return ExitCode::from(2);
     }
-    if args.score_variant.is_some() && args.score_connectivity.is_none() {
-        eprintln!("ERROR: --score-variant requires --score-connectivity");
-        return ExitCode::from(2);
-    }
     if let Some(sigma) = args.density_sigma_m
         && (sigma <= 0.0 || !sigma.is_finite())
     {
@@ -135,7 +128,6 @@ fn main() -> ExitCode {
         score_float: args.score_float,
         score_sigma_m: args.score_sigma_m,
         score_connectivity: args.score_connectivity,
-        score_variant: args.score_variant,
     };
     match run(&options) {
         Ok(_) => ExitCode::SUCCESS,

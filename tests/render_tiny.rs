@@ -445,38 +445,6 @@ fn score_connectivity_16_is_rejected() {
 }
 
 #[test]
-fn score_variant_is_accepted_by_cli() {
-    let temp = TempDir::new().unwrap();
-    let osm = tiny_osm(temp.path());
-    let score_dir = temp.path().join("score-maxplus");
-    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
-        .arg("--bbox")
-        .arg("-87.75,41.80,-87.55,42.00")
-        .arg("--resolution")
-        .arg("20")
-        .arg("--jobs")
-        .arg("1")
-        .arg("--layers")
-        .arg("osm_cafes")
-        .arg("--score")
-        .arg("--score-connectivity")
-        .arg("8")
-        .arg("--score-variant")
-        .arg("max-plus")
-        .arg(&osm)
-        .arg(&score_dir)
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-    let score = score_dir.join("osm_cafes.tif");
-    assert_eq!(band_value(&score, "-87.650", "41.880"), 1);
-}
-
-#[test]
 fn density_sigma_requires_density_mode() {
     let temp = TempDir::new().unwrap();
     let osm = tiny_osm(temp.path());
