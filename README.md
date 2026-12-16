@@ -28,9 +28,13 @@ nonzero cell contributes `count * exp(-d² / (2σ²))` to every cell within the
 kernel cutoff, including other known cells. This is a score field rather than a
 count field, so nearby cells can boost each other. `--score-sigma-m` sets the
 bandwidth and `--score-float` selects `Float32` output. Use
-`--score-connectivity 4|8|24` replaces the Gaussian score with a uniform box
-sum over a 4-connected plus (5 cells), 8-connected 3x3 block (9 cells), or
-24-connected 5x5 block (25 cells). Density and
+`--score-connectivity 4|8|24` replaces the Gaussian score with a connected
+neighborhood score over a 4-connected plus (5 cells), 8-connected 3x3 block
+(9 cells), or 24-connected 5x5 block (25 cells). `--score-variant` selects:
+`box` (default, uniform sum), `weighted` (self weight 1, neighbors 0.5),
+`damp` (known cells use the full sum, empty cells use half the sum), or
+`max-plus` (known cells use the full sum, empty cells use the largest nearby
+raw count). Density and
 score modes both keep `NoData=0` and average non-empty pixels in overviews;
 raw count output remains the default.
 Feature geometries are spooled by matching layer while the extract is read

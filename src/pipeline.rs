@@ -13,7 +13,7 @@ use crate::osm::{read_elements, MemberType, OsmHandler, RelationMember, TagPairs
 use crate::raster::{
     kernel_density, kernel_density_float, kernel_score, kernel_score_connectivity,
     kernel_score_connectivity_float, kernel_score_float, mark_line, mark_point, mark_polygon,
-    DownsampleMode, FeatureMarks, SparseRaster,
+    DownsampleMode, FeatureMarks, ScoreVariant, SparseRaster,
 };
 use crate::tiff_writer::{write_cog_source, write_cog_source_float};
 
@@ -43,6 +43,7 @@ pub struct RenderOptions {
     pub score_float: bool,
     pub score_sigma_m: Option<f64>,
     pub score_connectivity: Option<crate::raster::ScoreConnectivity>,
+    pub score_variant: Option<ScoreVariant>,
 }
 
 #[derive(Debug, Default)]
@@ -584,6 +585,9 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
     if options.score_sigma_m.is_some() && options.score_connectivity.is_some() {
         bail!("score sigma cannot be combined with score connectivity");
     }
+    if options.score_variant.is_some() && options.score_connectivity.is_none() {
+        bail!("score variant requires score connectivity");
+    }
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
     if density_sigma_m <= 0.0 || !density_sigma_m.is_finite() {
         bail!("density sigma must be positive");
@@ -608,8 +612,9 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
         };
         if options.score {
             if let Some(connectivity) = options.score_connectivity {
+                let variant = options.score_variant.unwrap_or(ScoreVariant::Box);
                 eprintln!(
-                    "INFO: box score enabled ({}-connected, {output})",
+                    "INFO: connected score enabled ({}-connected, {variant:?}, {output})",
                     connectivity.label()
                 );
             } else {
@@ -669,6 +674,7 @@ fn render_in_work_dir(
 ) -> Result<RenderSummary> {
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
     let score_sigma_m = options.score_sigma_m.unwrap_or(options.resolution);
+    let score_variant = options.score_variant.unwrap_or(ScoreVariant::Box);
     let spool_dir = work_dir.join("spool");
     fs::create_dir_all(&spool_dir)?;
     let mut selected = vec![false; catalog.layers.len()];
@@ -749,7 +755,7 @@ fn render_in_work_dir(
                     predictor = "PREDICTOR=3";
                 } else if options.score && options.score_float {
                     let score = if let Some(connectivity) = options.score_connectivity {
-                        kernel_score_connectivity_float(&raster, connectivity)
+                        kernel_score_connectivity_float(&raster, connectivity, score_variant)
                     } else {
                         kernel_score_float(&raster, &extent, score_sigma_m)
                     };
@@ -765,7 +771,7 @@ fn render_in_work_dir(
                         .filter(|_| options.score)
                     {
                         (
-                            kernel_score_connectivity(&raster, connectivity),
+                            kernel_score_connectivity(&raster, connectivity, score_variant),
                             DownsampleMode::Average,
                         )
                     } else if options.score {

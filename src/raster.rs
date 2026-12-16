@@ -33,6 +33,18 @@ impl ScoreConnectivity {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ScoreVariant {
+    #[value(name = "box")]
+    Box,
+    #[value(name = "max-plus")]
+    MaxPlus,
+    #[value(name = "damp")]
+    Damp,
+    #[value(name = "weighted")]
+    Weighted,
+}
+
 #[derive(Debug, Clone)]
 pub struct SparseRaster {
     pub width: u32,
@@ -89,6 +101,19 @@ impl SparseRaster {
             .or_insert_with(|| vec![0u8; TILE_PIXELS]);
         let index = (y as usize % BLOCK_SIZE) * BLOCK_SIZE + (x as usize % BLOCK_SIZE);
         tile[index] = value;
+    }
+
+    pub fn get(&self, x: i64, y: i64) -> u8 {
+        if x < 0 || y < 0 || x >= i64::from(self.width) || y >= i64::from(self.height) {
+            return 0;
+        }
+        let x = x as u32;
+        let y = y as u32;
+        self.tiles
+            .get(&(x / BLOCK_SIZE as u32, y / BLOCK_SIZE as u32))
+            .map_or(0, |tile| {
+                tile[(y as usize % BLOCK_SIZE) * BLOCK_SIZE + (x as usize % BLOCK_SIZE)]
+            })
     }
 
     pub fn downsample(&self) -> SparseRaster {
@@ -502,34 +527,58 @@ fn score_connectivity_offsets(connectivity: ScoreConnectivity) -> Vec<(i32, i32)
 fn convolve_score_neighborhood(
     raster: &SparseRaster,
     connectivity: ScoreConnectivity,
+    variant: ScoreVariant,
 ) -> SparseFloatRaster {
     let mut output = SparseFloatRaster::new(raster.width, raster.height);
-    if raster.is_empty() {
+    let Some((min_x, min_y, max_x, max_y)) = nonzero_bounds(raster) else {
         return output;
-    }
+    };
     let offsets = score_connectivity_offsets(connectivity);
-    for (&(tx, ty), tile) in &raster.tiles {
-        let tile_x0 = i64::from(tx) * BLOCK_SIZE as i64;
-        let tile_y0 = i64::from(ty) * BLOCK_SIZE as i64;
-        for local_y in 0..BLOCK_SIZE {
-            let y = tile_y0 + local_y as i64;
-            if y >= i64::from(raster.height) {
-                break;
+    let max_offset = offsets
+        .iter()
+        .map(|&(dx, dy)| dx.abs().max(dy.abs()))
+        .max()
+        .unwrap_or(0);
+    let x0 = (min_x - i64::from(max_offset)).max(0);
+    let y0 = (min_y - i64::from(max_offset)).max(0);
+    let x1 = (max_x + i64::from(max_offset)).min(i64::from(raster.width) - 1);
+    let y1 = (max_y + i64::from(max_offset)).min(i64::from(raster.height) - 1);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let raw_self = raster.get(x, y);
+            let mut sum = 0.0f32;
+            let mut max_count = 0u8;
+            for &(dx, dy) in &offsets {
+                let raw = raster.get(x + i64::from(dx), y + i64::from(dy));
+                max_count = max_count.max(raw);
+                let weight = if matches!(variant, ScoreVariant::Weighted) && (dx != 0 || dy != 0) {
+                    0.5
+                } else {
+                    1.0
+                };
+                sum += f32::from(raw) * weight;
             }
-            let row = &tile[local_y * BLOCK_SIZE..(local_y + 1) * BLOCK_SIZE];
-            for (local_x, &value) in row.iter().enumerate() {
-                if value == 0 {
-                    continue;
-                }
-                let x = tile_x0 + local_x as i64;
-                if x >= i64::from(raster.width) {
-                    break;
-                }
-                let value = f32::from(value);
-                for &(dx, dy) in &offsets {
-                    output.add(x + i64::from(dx), y + i64::from(dy), value);
-                }
+            if max_count == 0 {
+                continue;
             }
+            let value = match variant {
+                ScoreVariant::Box | ScoreVariant::Weighted => sum,
+                ScoreVariant::MaxPlus => {
+                    if raw_self > 0 {
+                        sum
+                    } else {
+                        f32::from(max_count)
+                    }
+                }
+                ScoreVariant::Damp => {
+                    if raw_self > 0 {
+                        sum
+                    } else {
+                        sum * 0.5
+                    }
+                }
+            };
+            output.set(x, y, value);
         }
     }
     output
@@ -565,16 +614,18 @@ fn quantize_float_raster(source: &SparseFloatRaster) -> SparseRaster {
 pub fn kernel_score_connectivity(
     raster: &SparseRaster,
     connectivity: ScoreConnectivity,
+    variant: ScoreVariant,
 ) -> SparseRaster {
-    let values = convolve_score_neighborhood(raster, connectivity);
+    let values = convolve_score_neighborhood(raster, connectivity, variant);
     quantize_float_raster(&values)
 }
 
 pub fn kernel_score_connectivity_float(
     raster: &SparseRaster,
     connectivity: ScoreConnectivity,
+    variant: ScoreVariant,
 ) -> SparseFloatRaster {
-    convolve_score_neighborhood(raster, connectivity)
+    convolve_score_neighborhood(raster, connectivity, variant)
 }
 
 fn pixel_to_world(extent: &Extent, x: f64, y: f64) -> (f64, f64) {
@@ -1022,7 +1073,7 @@ mod tests {
         let mut raster = SparseRaster::new(11, 11);
         raster.burn(5, 5);
 
-        let eight = kernel_score_connectivity_float(&raster, ScoreConnectivity::Eight);
+        let eight = kernel_score_connectivity_float(&raster, ScoreConnectivity::Eight, ScoreVariant::Box);
         assert_eq!(float_pixel(&eight, 5, 5), 1.0);
         assert_eq!(float_pixel(&eight, 6, 5), 1.0);
         assert_eq!(float_pixel(&eight, 5, 6), 1.0);
@@ -1031,18 +1082,55 @@ mod tests {
         assert_eq!(float_pixel(&eight, 7, 6), 0.0);
 
         raster.burn(6, 5);
-        let eight = kernel_score_connectivity_float(&raster, ScoreConnectivity::Eight);
+        let eight = kernel_score_connectivity_float(&raster, ScoreConnectivity::Eight, ScoreVariant::Box);
         assert_eq!(float_pixel(&eight, 5, 5), 2.0);
         assert_eq!(float_pixel(&eight, 6, 5), 2.0);
         assert_eq!(float_pixel(&eight, 7, 5), 1.0);
 
         assert_eq!(score_connectivity_offsets(ScoreConnectivity::TwentyFour).len(), 25);
-        let twenty_four = kernel_score_connectivity_float(&raster, ScoreConnectivity::TwentyFour);
+        let twenty_four = kernel_score_connectivity_float(&raster, ScoreConnectivity::TwentyFour, ScoreVariant::Box);
         assert_eq!(float_pixel(&twenty_four, 7, 5), 2.0);
         assert_eq!(float_pixel(&twenty_four, 8, 5), 1.0);
         assert_eq!(float_pixel(&twenty_four, 8, 7), 1.0);
         assert_eq!(float_pixel(&twenty_four, 9, 5), 0.0);
         assert_eq!(float_pixel(&twenty_four, 9, 7), 0.0);
+    }
+
+    #[test]
+    fn score_variants_handle_known_and_empty_cells() {
+        let mut raster = SparseRaster::new(11, 11);
+        raster.set(4, 4, 3);
+        raster.set(4, 5, 5);
+
+        let byte = |variant| {
+            kernel_score_connectivity(&raster, ScoreConnectivity::Eight, variant)
+        };
+
+        assert_eq!(pixel(&byte(ScoreVariant::Box), 5, 4), 8);
+        assert_eq!(pixel(&byte(ScoreVariant::MaxPlus), 5, 4), 5);
+        assert_eq!(pixel(&byte(ScoreVariant::Damp), 5, 4), 4);
+        assert_eq!(pixel(&byte(ScoreVariant::Weighted), 5, 4), 4);
+
+        assert_eq!(pixel(&byte(ScoreVariant::Box), 4, 4), 8);
+        assert_eq!(pixel(&byte(ScoreVariant::MaxPlus), 4, 4), 8);
+        assert_eq!(pixel(&byte(ScoreVariant::Damp), 4, 4), 8);
+        assert_eq!(pixel(&byte(ScoreVariant::Weighted), 4, 4), 6);
+
+        let mut isolated = SparseRaster::new(11, 11);
+        isolated.set(5, 5, 1);
+        for variant in [
+            ScoreVariant::Box,
+            ScoreVariant::MaxPlus,
+            ScoreVariant::Damp,
+            ScoreVariant::Weighted,
+        ] {
+            let result = kernel_score_connectivity(&isolated, ScoreConnectivity::Eight, variant);
+            for y in 4..=6 {
+                for x in 4..=6 {
+                    assert_eq!(pixel(&result, x, y), 1, "{variant:?} at {x},{y}");
+                }
+            }
+        }
     }
 
     #[test]
