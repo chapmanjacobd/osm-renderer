@@ -404,6 +404,13 @@ def download_stage(args: argparse.Namespace) -> Path:
     return planet_pbf
 
 
+def partial_pbf_path(path: Path) -> Path:
+    name = path.name
+    if name.lower().endswith(".pbf"):
+        return path.with_name(f".{name[: -len('.pbf')]}.partial.pbf")
+    return path.with_name(f".{name}.partial.pbf")
+
+
 def prepare_stage(args: argparse.Namespace) -> Path:
     _, planet_pbf, located_pbf = resolve_planet_paths(args)
     if not planet_pbf.is_file():
@@ -413,7 +420,7 @@ def prepare_stage(args: argparse.Namespace) -> Path:
         return located_pbf
     require_tool("osmium")
     located_pbf.parent.mkdir(parents=True, exist_ok=True)
-    partial = located_pbf.with_name(located_pbf.name + ".partial")
+    partial = partial_pbf_path(located_pbf)
     index_path = args.work_dir / "planet-index.dat"
     partial.unlink(missing_ok=True)
     index_path.unlink(missing_ok=True)

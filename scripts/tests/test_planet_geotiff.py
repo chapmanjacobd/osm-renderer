@@ -114,6 +114,16 @@ class PlanetGeoTiffUnitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.script.parse_md5("not a checksum")
 
+    def test_prepare_partial_path_keeps_pbf_extension(self) -> None:
+        self.assertEqual(
+            self.script.partial_pbf_path(Path("/tmp/planet-located.osm.pbf")),
+            Path("/tmp/.planet-located.osm.partial.pbf"),
+        )
+        self.assertEqual(
+            self.script.partial_pbf_path(Path("/tmp/output")),
+            Path("/tmp/.output.partial.pbf"),
+        )
+
     def test_score_mosaic_rejects_zero_halo(self) -> None:
         with self.assertRaises(self.script.UsageError):
             self.script.validate_render_config(
