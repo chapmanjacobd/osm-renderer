@@ -145,6 +145,9 @@ parser.add_argument("--work-dir")
 parser.add_argument("--pipeline")
 parser.add_argument("--score", action="store_true")
 parser.add_argument("--score-connectivity")
+parser.add_argument("--tile-size", type=int, required=True)
+parser.add_argument("--halo-cells", type=int, default=1)
+parser.add_argument("--relations-cache")
 args = parser.parse_args()
 
 parts = [float(part) for part in args.bbox.split(",")]
@@ -159,38 +162,60 @@ def project(lon: float, lat: float) -> tuple[float, float]:
     )
 
 
-min_x, min_y = project(min_lon, min_lat)
-max_x, max_y = project(max_lon, max_lat)
-min_x = math.floor(min_x / args.resolution) * args.resolution
-min_y = math.floor(min_y / args.resolution) * args.resolution
-max_x = math.ceil(max_x / args.resolution) * args.resolution
-max_y = math.ceil(max_y / args.resolution) * args.resolution
-width = round((max_x - min_x) / args.resolution)
-height = round((max_y - min_y) / args.resolution)
-
+left = math.floor(project(min_lon, min_lat)[0] / args.resolution)
+bottom = math.floor(project(min_lon, min_lat)[1] / args.resolution)
+right = math.ceil(project(max_lon, max_lat)[0] / args.resolution)
+top = math.ceil(project(max_lon, max_lat)[1] / args.resolution)
+width = right - left
+height = top - bottom
+tile_size = args.tile_size
+halo = args.halo_cells
+columns = math.ceil(width / tile_size)
+rows = math.ceil(height / tile_size)
 layers = (args.layers or "osm_cafes").split(",")
 output_dir = Path(args.output_dir)
 output_dir.mkdir(parents=True, exist_ok=True)
-for layer in layers:
-    driver = gdal.GetDriverByName("GTiff")
-    dataset = driver.Create(
-        str(output_dir / f"{layer}.tif"),
-        width,
-        height,
-        1,
-        gdal.GDT_Byte,
-        options=["TILED=YES", "BLOCKXSIZE=512", "BLOCKYSIZE=512", "COMPRESS=DEFLATE"],
-    )
-    dataset.SetGeoTransform([min_x, args.resolution, 0.0, max_y, 0.0, -args.resolution])
-    srs = osr.SpatialReference()
-    srs.ImportFromEPSG(3857)
-    dataset.SetProjection(srs.ExportToWkt())
-    band = dataset.GetRasterBand(1)
-    band.SetNoDataValue(0)
-    band.Fill(7.0)
-    band.FlushCache()
-    dataset.FlushCache()
-    dataset = None
+srs = osr.SpatialReference()
+srs.ImportFromEPSG(3857)
+for row in range(rows):
+    y0 = row * tile_size
+    y1 = min(y0 + tile_size, height)
+    ry0 = max(0, y0 - halo)
+    ry1 = min(height, y1 + halo)
+    for column in range(columns):
+        x0 = column * tile_size
+        x1 = min(x0 + tile_size, width)
+        rx0 = max(0, x0 - halo)
+        rx1 = min(width, x1 + halo)
+        tile_dir = output_dir / f"x{column:04d}_y{row:04d}"
+        tile_dir.mkdir(parents=True, exist_ok=True)
+        tile_min_x = (left + rx0) * args.resolution
+        tile_max_y = (bottom + ry1) * args.resolution
+        for layer in layers:
+            driver = gdal.GetDriverByName("GTiff")
+            dataset = driver.Create(
+                str(tile_dir / f"{layer}.tif"),
+                rx1 - rx0,
+                ry1 - ry0,
+                1,
+                gdal.GDT_Byte,
+                options=[
+                    "TILED=YES",
+                    "BLOCKXSIZE=512",
+                    "BLOCKYSIZE=512",
+                    "COMPRESS=DEFLATE",
+                ],
+            )
+            dataset.SetGeoTransform(
+                [tile_min_x, args.resolution, 0.0, tile_max_y, 0.0, -args.resolution]
+            )
+            dataset.SetProjection(srs.ExportToWkt())
+            band = dataset.GetRasterBand(1)
+            band.SetNoDataValue(0)
+            band.Fill(7.0)
+            band.FlushCache()
+            dataset.FlushCache()
+            dataset = None
 
 # Keep pylint/ruff quiet about the unused sys import.
 _ = sys

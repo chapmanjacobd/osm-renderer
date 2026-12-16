@@ -5,19 +5,19 @@ Stages:
   download  Download planet-latest.osm.pbf (resumable, verified when .md5 exists)
   prepare   Add node locations to ways for the streaming renderer
   plan      Compute the aligned spatial tile manifest
-  render    Render each tile with a one-cell halo and crop the halo away
+  render    Single-pass tiled render with one-cell halos in each tile
   mosaic    Reassemble cropped tile rasters into one COG per layer
   all       Run download, prepare, plan, render, and mosaic
 
-The current renderer processes one snapped extent per process. Rendering a
-planet tile therefore re-reads and re-spools the input PBF for every tile;
-tile-jobs parallelizes those processes, but the single-pass tiled streaming
-renderer remains the long-term speedup path (see docs/planet-rendering.md).
+The renderer reads the located PBF once, routes pixel marks to tile spools,
+and renders tiles in parallel. Relation metadata is cached once by the
+osm-relations helper and reused by subsequent renders.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import concurrent.futures
 import hashlib
 import json
@@ -28,7 +28,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -305,6 +304,30 @@ def run_command(
     return result
 
 
+def run_streamed(command: list[str], *, verbose: int) -> str:
+    LOGGER.debug("run: %s", shlex.join(command))
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    tail: collections.deque[str] = collections.deque(maxlen=40)
+    assert process.stdout is not None
+    for line in process.stdout:
+        tail.append(line)
+        sys.stderr.write(line)
+    returncode = process.wait()
+    output = "".join(tail)
+    if returncode == 0:
+        return "ok"
+    if returncode == 1 and "No datasets were rendered" in output:
+        return "empty"
+    raise RuntimeError(
+        f"command failed ({returncode}): {shlex.join(command)}\n{output.strip()}"
+    )
+
+
 def require_tool(name: str) -> None:
     if shutil.which(name) is None:
         raise RuntimeError(f"missing required tool: {name}")
@@ -448,13 +471,6 @@ def plan_stage(args: argparse.Namespace) -> dict[str, Any]:
         manifest["resolution"],
         manifest_path,
     )
-    if len(manifest["tiles"]) > 100:
-        LOGGER.warning(
-            "the current renderer rescans the PBF for every tile; %d tiles means "
-            "%d full PBF scans per mode until single-pass tiled streaming lands",
-            len(manifest["tiles"]),
-            len(manifest["tiles"]),
-        )
     return manifest
 
 
@@ -596,83 +612,42 @@ def crop_tile_rasters(
     return layers
 
 
-def render_tile(
-    args: argparse.Namespace,
-    manifest: dict[str, Any],
-    mode: str,
-    tile: dict[str, Any],
-    renderer: Path,
-    located_pbf: Path,
-    tile_root: Path,
-) -> int:
-    tile_dir = tile_root / tile["id"]
-    expected = render_config_key(args, manifest, mode)
-    if tile_is_complete(tile_dir, expected) and not args.force:
-        return 0
-    shutil.rmtree(tile_dir, ignore_errors=True)
-    tile_dir.mkdir(parents=True, exist_ok=True)
-    render_work = args.work_dir / "render-tmp"
-    render_work.mkdir(parents=True, exist_ok=True)
-    log_dir = args.work_dir / "logs" / mode
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log_path = log_dir / f"{tile['id']}.log"
+def all_tiles_complete(
+    manifest: dict[str, Any], tile_root: Path, expected: dict[str, Any]
+) -> bool:
+    return all(
+        tile_is_complete(tile_root / tile["id"], expected) for tile in manifest["tiles"]
+    )
 
-    bbox = render_bbox(tile, manifest["resolution"])
+
+def ensure_relation_cache(
+    args: argparse.Namespace, renderer: Path, located_pbf: Path
+) -> Path | None:
+    cache = args.relations_cache or (args.work_dir / "relations.bin")
+    relations_binary = args.relations_binary or renderer.with_name("osm-relations")
+    if not relations_binary.is_file():
+        if args.skip_build:
+            LOGGER.warning(
+                "osm-relations helper not found next to %s; renderer will build "
+                "relation metadata internally",
+                renderer,
+            )
+            return cache if cache.is_file() else None
+        raise RuntimeError(f"relation cache helper not found: {relations_binary}")
+    _, planet_pbf, _ = resolve_planet_paths(args)
+    source = planet_pbf if planet_pbf.is_file() else located_pbf
     command = [
-        str(renderer),
-        f"--bbox={format_bbox(bbox)}",
-        "--resolution",
-        format(manifest["resolution"], ".17g"),
-        "--pipeline",
-        "streaming",
-        "--jobs",
-        str(args.jobs),
-        "--work-dir",
-        str(render_work),
+        str(relations_binary),
+        str(source),
+        str(cache),
     ]
+    if not args.force:
+        command.append("--reuse")
     if args.layers:
         command.extend(["--layers", args.layers])
-    if mode == "score":
-        command.extend(["--score", "--score-connectivity", "8"])
-    command.extend([str(located_pbf), str(tile_dir)])
-
-    LOGGER.info("rendering %s tile %s", mode, tile["id"])
-    started = time.monotonic()
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
-    output = (result.stderr or "") + (result.stdout or "")
-    log_path.write_text(output, encoding="utf-8")
-    empty = False
-    if result.returncode != 0:
-        if result.returncode == 1 and "No datasets were rendered" in output:
-            empty = True
-            LOGGER.info("tile %s has no rendered features", tile["id"])
-            for stale in tile_dir.glob("*.tif"):
-                stale.unlink(missing_ok=True)
-        else:
-            details = output.strip().splitlines()[-20:]
-            raise RuntimeError(
-                f"renderer failed for tile {tile['id']} ({result.returncode}): "
-                f"see {log_path}\n" + "\n".join(details)
-            )
-    layers: list[str] = []
-    if not empty:
-        layers = crop_tile_rasters(tile, tile_dir, manifest["resolution"])
-    marker = {
-        "config": expected,
-        "tile_id": tile["id"],
-        "layers": layers,
-    }
-    marker_temp = tile_marker_path(tile_dir).with_name(".complete.tmp")
-    marker_temp.write_text(json.dumps(marker, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(marker_temp, tile_marker_path(tile_dir))
-    LOGGER.info(
-        "cached %s tile %s: %d layer(s) in %.1fs",
-        mode,
-        tile["id"],
-        len(layers),
-        time.monotonic() - started,
-    )
-    return 1 if layers else 0
+    LOGGER.info("ensuring relation cache %s", cache)
+    run_command(command, verbose=args.verbose, capture=False)
+    return cache if cache.is_file() else None
 
 
 def render_stage(args: argparse.Namespace) -> None:
@@ -684,34 +659,93 @@ def render_stage(args: argparse.Namespace) -> None:
     modes = split_modes(args.mode)
     if "score" in modes and args.halo_cells < 1:
         raise UsageError("score rendering needs at least a 1-cell halo")
-    if len(manifest["tiles"]) > 100:
+    if args.tile_jobs != 1:
         LOGGER.warning(
-            "rendering %d tiles with the current per-tile renderer will rescan "
-            "the PBF for each tile",
-            len(manifest["tiles"]),
+            "--tile-jobs is ignored: single-pass tiled rendering parallelizes "
+            "with --jobs"
         )
+    relation_cache = ensure_relation_cache(args, renderer, located_pbf)
+    region_bbox = parse_bbox(args.bbox)
+    render_work = args.work_dir / "render-tmp"
+    render_work.mkdir(parents=True, exist_ok=True)
     for mode in modes:
+        expected = render_config_key(args, manifest, mode)
         tile_root = args.work_dir / "tiles" / mode
+        if (
+            not args.force
+            and tile_root.is_dir()
+            and all_tiles_complete(manifest, tile_root, expected)
+        ):
+            LOGGER.info(
+                "skipping %s render: all %d tile(s) are complete",
+                mode,
+                len(manifest["tiles"]),
+            )
+            continue
+        shutil.rmtree(tile_root, ignore_errors=True)
         tile_root.mkdir(parents=True, exist_ok=True)
+        command = [
+            str(renderer),
+            f"--bbox={format_bbox(region_bbox)}",
+            "--resolution",
+            format(manifest["resolution"], ".17g"),
+            "--pipeline",
+            "streaming",
+            "--jobs",
+            str(args.jobs),
+            "--work-dir",
+            str(render_work),
+            "--tile-size",
+            str(args.tile_size),
+            "--halo-cells",
+            str(args.halo_cells),
+        ]
+        if args.layers:
+            command.extend(["--layers", args.layers])
+        if mode == "score":
+            command.extend(["--score", "--score-connectivity", "8"])
+        if relation_cache is not None:
+            command.extend(["--relations-cache", str(relation_cache)])
+        command.extend([str(located_pbf), str(tile_root)])
+        LOGGER.info(
+            "rendering %s single-pass over %d tile(s) (%dx%d)",
+            mode,
+            len(manifest["tiles"]),
+            manifest["columns"],
+            manifest["rows"],
+        )
+        status = run_streamed(command, verbose=args.verbose)
         rendered = 0
-        with concurrent.futures.ThreadPoolExecutor(
-            max_workers=args.tile_jobs
-        ) as executor:
-            futures = [
-                executor.submit(
-                    render_tile,
-                    args,
-                    manifest,
-                    mode,
-                    tile,
-                    renderer,
-                    located_pbf,
-                    tile_root,
+        if status == "empty":
+            LOGGER.info("renderer produced no tile data for %s", mode)
+        for tile in manifest["tiles"]:
+            tile_dir = tile_root / tile["id"]
+            files = (
+                sorted(
+                    path
+                    for path in tile_dir.glob("*.tif")
+                    if not path.name.startswith(".")
                 )
-                for tile in manifest["tiles"]
-            ]
-            for future in concurrent.futures.as_completed(futures):
-                rendered += future.result()
+                if tile_dir.is_dir()
+                else []
+            )
+            if files:
+                layers = crop_tile_rasters(tile, tile_dir, manifest["resolution"])
+                if layers:
+                    rendered += 1
+            else:
+                layers = []
+            tile_dir.mkdir(parents=True, exist_ok=True)
+            marker = {
+                "config": expected,
+                "tile_id": tile["id"],
+                "layers": layers,
+            }
+            marker_temp = tile_marker_path(tile_dir).with_name(".complete.tmp")
+            marker_temp.write_text(
+                json.dumps(marker, sort_keys=True) + "\n", encoding="utf-8"
+            )
+            os.replace(marker_temp, tile_marker_path(tile_dir))
         LOGGER.info("finished %s rendering: %d tile(s) with data", mode, rendered)
 
 
@@ -1016,7 +1050,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--tile-jobs",
         type=positive_int,
         default=1,
-        help="Concurrent tile renderer processes (default: 1)",
+        help="Deprecated; tile rendering uses a single streaming pass and --jobs",
+    )
+    parser.add_argument(
+        "--relations-cache",
+        type=Path,
+        default=None,
+        help="Relation metadata cache path (default: WORK_DIR/relations.bin)",
+    )
+    parser.add_argument(
+        "--relations-binary",
+        type=Path,
+        default=None,
+        help="Path to osm-relations helper (default: next to --renderer)",
     )
     parser.add_argument(
         "--mosaic-jobs",
