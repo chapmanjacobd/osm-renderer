@@ -1,6 +1,7 @@
 use anyhow::{bail, Result};
 
 pub const EARTH_RADIUS: f64 = 6_378_137.0;
+pub const MAX_MERCATOR_LAT: f64 = 85.051_128_779_806_59;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Extent {
@@ -25,8 +26,8 @@ pub fn parse_bbox(value: &str) -> Result<(f64, f64, f64, f64)> {
     if !parts.iter().all(|value| value.is_finite())
         || !(-180.0..=180.0).contains(&min_lon)
         || !(-180.0..=180.0).contains(&max_lon)
-        || !(-85.05..=85.05).contains(&min_lat)
-        || !(-85.05..=85.05).contains(&max_lat)
+        || !(-MAX_MERCATOR_LAT..=MAX_MERCATOR_LAT).contains(&min_lat)
+        || !(-MAX_MERCATOR_LAT..=MAX_MERCATOR_LAT).contains(&max_lat)
         || min_lon >= max_lon
         || min_lat >= max_lat
     {
@@ -100,5 +101,13 @@ mod tests {
         assert!(parse_bbox("-87.75,41.80,-87.55").is_err());
         assert!(parse_bbox("-87.55,41.80,-87.75,42.0").is_err());
         assert!(parse_bbox("-87.75,-90,-87.55,42").is_err());
+    }
+
+    #[test]
+    fn accepts_web_mercator_latitude_limit() {
+        let bbox = format!("-180,-{MAX_MERCATOR_LAT},180,{MAX_MERCATOR_LAT}");
+        assert!(parse_bbox(&bbox).is_ok());
+        let beyond = format!("-180,-{},180,{}", MAX_MERCATOR_LAT + 1e-6, MAX_MERCATOR_LAT + 1e-6);
+        assert!(parse_bbox(&beyond).is_err());
     }
 }

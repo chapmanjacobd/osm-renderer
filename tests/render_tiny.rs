@@ -144,6 +144,37 @@ fn streaming_pipeline_rejects_ways_without_locations() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("LocationsOnWays"));
 }
 
+#[test]
+fn streaming_pipeline_accepts_point_only_layer_with_locations_on_ways() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let located = osmium_build_located_pbf(&osm, temp.path());
+    let output_dir = temp.path().join("point-only");
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--pipeline")
+        .arg("streaming")
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("1")
+        .args(["--layers", "osm_cafes"])
+        .arg(&located)
+        .arg(&output_dir)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        band_value(&output_dir.join("osm_cafes.tif"), "-87.650", "41.880"),
+        1
+    );
+}
+
 fn tiny_osm(dir: &Path) -> PathBuf {
     let path = dir.join("tiny.osm");
     fs::write(&path, TINY_OSM).unwrap();

@@ -59,6 +59,41 @@ enum Geometry {
 }
 
 impl Geometry {
+    fn intersects_extent(&self, extent: &Extent) -> bool {
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        let mut any = false;
+        let mut include = |x: f64, y: f64| {
+            any = true;
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        };
+        match self {
+            Geometry::Point((x, y)) => include(*x, *y),
+            Geometry::Line(points) => {
+                for &(x, y) in points {
+                    include(x, y);
+                }
+            }
+            Geometry::Polygon(rings) => {
+                for ring in rings {
+                    for &(x, y) in ring {
+                        include(x, y);
+                    }
+                }
+            }
+        }
+        any
+            && max_x >= extent.min_x
+            && min_x <= extent.max_x
+            && max_y >= extent.min_y
+            && min_y <= extent.max_y
+    }
+
     fn write_to<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         match self {
             Geometry::Point((x, y)) => {
@@ -281,8 +316,12 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         lat: f64,
         tags: TagPairs,
     ) -> Result<()> {
+        let needed_coords = !self.streaming || self.needed_node_ids.contains(&id);
+        if !needed_coords && tags.is_empty() {
+            return Ok(());
+        }
         let projected = project(lon, lat);
-        if !self.streaming || self.needed_node_ids.contains(&id) {
+        if needed_coords {
             self.node_coords.insert(id, projected);
         }
         if tags.is_empty() {
@@ -316,6 +355,9 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         if refs.is_empty() {
             return Ok(());
         }
+        if self.streaming && locations.is_some() {
+            self.located_ways += 1;
+        }
         let normalized = if tags.is_empty() {
             crate::catalog::Tags::default()
         } else {
@@ -338,7 +380,6 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
                     "streaming pipeline requires LocationsOnWays; run osmium add-locations-to-ways first"
                 );
             };
-            self.located_ways += 1;
             locations
                 .into_iter()
                 .map(|(lon, lat)| project(lon, lat))
@@ -377,6 +418,9 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         } else {
             Geometry::Line(points)
         };
+        if !geometry.intersects_extent(&self.extent) {
+            return Ok(());
+        }
         for indices in matches {
             if self.selected[indices] {
                 self.spooler.write(indices, &geometry)?;
@@ -409,8 +453,10 @@ impl<'a> SpoolHandler<'a> {
                 let rings = assemble_rings(&relation.members, &self.relation_ways);
                 if !rings.is_empty() {
                     let geometry = Geometry::Polygon(rings);
-                    for &layer_index in &relation.layers {
-                        self.spooler.write(layer_index, &geometry)?;
+                    if geometry.intersects_extent(&self.extent) {
+                        for &layer_index in &relation.layers {
+                            self.spooler.write(layer_index, &geometry)?;
+                        }
                     }
                 } else if self.verbose > 1 {
                     eprintln!("DEBUG: skipping multipolygon relation without closed rings");
@@ -433,8 +479,10 @@ impl<'a> SpoolHandler<'a> {
                     MemberType::Relation => None,
                 };
                 if let Some(geometry) = geometry {
-                    for &layer_index in &relation.layers {
-                        self.spooler.write(layer_index, &geometry)?;
+                    if geometry.intersects_extent(&self.extent) {
+                        for &layer_index in &relation.layers {
+                            self.spooler.write(layer_index, &geometry)?;
+                        }
                     }
                 }
             }
