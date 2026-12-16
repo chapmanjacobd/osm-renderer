@@ -21,6 +21,8 @@ pub enum ScoreConnectivity {
     Eight,
     #[value(name = "16")]
     Sixteen,
+    #[value(name = "24")]
+    TwentyFour,
 }
 
 impl ScoreConnectivity {
@@ -29,6 +31,7 @@ impl ScoreConnectivity {
             Self::Four => "4",
             Self::Eight => "8",
             Self::Sixteen => "16",
+            Self::TwentyFour => "24",
         }
     }
 }
@@ -477,6 +480,16 @@ pub fn kernel_score_float(
 
 fn score_connectivity_offsets(connectivity: ScoreConnectivity) -> Vec<(i32, i32)> {
     let mut offsets = vec![(0, 0)];
+    if matches!(connectivity, ScoreConnectivity::TwentyFour) {
+        for dy in -2..=2 {
+            for dx in -2..=2 {
+                if dx != 0 || dy != 0 {
+                    offsets.push((dx, dy));
+                }
+            }
+        }
+        return offsets;
+    }
     for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
         offsets.push((dx, dy));
     }
@@ -1060,6 +1073,17 @@ mod tests {
         assert!((float_pixel(&sixteen, 7, 6) - 0.082_084_999).abs() < 1e-5);
         assert!((float_pixel(&sixteen, 6, 7) - 0.082_084_999).abs() < 1e-5);
         assert_eq!(float_pixel(&sixteen, 7, 5), 0.0);
+
+        assert_eq!(score_connectivity_offsets(ScoreConnectivity::TwentyFour).len(), 25);
+        let twenty_four = kernel_score_connectivity_float(
+            &raster,
+            &density_extent(11, 11),
+            1.0,
+            ScoreConnectivity::TwentyFour,
+        );
+        assert!((float_pixel(&twenty_four, 7, 5) - 0.135_335_28).abs() < 1e-5);
+        assert!((float_pixel(&twenty_four, 7, 7) - 0.018_315_639).abs() < 1e-5);
+        assert_eq!(float_pixel(&twenty_four, 8, 5), 0.0);
     }
 
     #[test]

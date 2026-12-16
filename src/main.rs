@@ -52,7 +52,7 @@ struct Args {
     /// Gaussian sigma in metres for --score (default: resolution)
     #[arg(long)]
     score_sigma_m: Option<f64>,
-    /// Restrict --score to 4-, 8-, or 16-connected neighbor cells
+    /// Restrict --score to 4-, 8-, 16-, or 24-connected neighbor cells
     #[arg(long, value_enum)]
     score_connectivity: Option<ScoreConnectivity>,
     /// Increase logging verbosity (repeat for subprocess output)
