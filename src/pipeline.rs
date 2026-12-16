@@ -23,14 +23,6 @@ pub enum PipelineMode {
     Streaming,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub enum PreRenderStrategy {
-    /// Rasterize the original geometry
-    Exact,
-    /// Replace each line or polygon with its full axis-aligned bounding box
-    Bbox,
-}
-
 pub struct RenderOptions {
     pub osm_input: PathBuf,
     pub output_dir: PathBuf,
@@ -42,11 +34,6 @@ pub struct RenderOptions {
     pub keep_work: bool,
     pub verbose: u8,
     pub pipeline: PipelineMode,
-    pub pre_render: PreRenderStrategy,
-    pub buffer_m: Option<f64>,
-    pub buffer_pixels: Option<u32>,
-    pub max_area_m2: Option<f64>,
-    pub max_length_m: Option<f64>,
 }
 
 #[derive(Debug, Default)]
@@ -55,7 +42,7 @@ pub struct RenderSummary {
     pub skipped: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 enum Geometry {
     Point((f64, f64)),
     Line(Vec<(f64, f64)>),
@@ -63,70 +50,6 @@ enum Geometry {
 }
 
 impl Geometry {
-    fn area(&self) -> f64 {
-        let Geometry::Polygon(rings) = self else {
-            return 0.0;
-        };
-        rings
-            .iter()
-            .filter(|ring| ring.len() >= 3)
-            .map(|ring| {
-                let mut twice_area = 0.0f64;
-                for index in 0..ring.len() {
-                    let (x1, y1) = ring[index];
-                    let (x2, y2) = ring[(index + 1) % ring.len()];
-                    twice_area += x1 * y2 - x2 * y1;
-                }
-                twice_area.abs() * 0.5
-            })
-            .sum()
-    }
-
-    fn length(&self) -> f64 {
-        let Geometry::Line(points) = self else {
-            return 0.0;
-        };
-        points
-            .windows(2)
-            .map(|pair| {
-                let dx = pair[1].0 - pair[0].0;
-                let dy = pair[1].1 - pair[0].1;
-                (dx * dx + dy * dy).sqrt()
-            })
-            .sum()
-    }
-
-    fn to_bbox(&self) -> Geometry {
-        let points: Vec<(f64, f64)> = match self {
-            Geometry::Point(point) => return Geometry::Point(*point),
-            Geometry::Line(points) => points.clone(),
-            Geometry::Polygon(rings) => rings.iter().flatten().copied().collect(),
-        };
-        let Some(&first) = points.first() else {
-            return self.clone();
-        };
-        let (mut min_x, mut min_y, mut max_x, mut max_y) = (first.0, first.1, first.0, first.1);
-        for &(x, y) in &points[1..] {
-            min_x = min_x.min(x);
-            min_y = min_y.min(y);
-            max_x = max_x.max(x);
-            max_y = max_y.max(y);
-        }
-        if min_x == max_x && min_y == max_y {
-            Geometry::Point((min_x, min_y))
-        } else if min_x == max_x || min_y == max_y {
-            Geometry::Line(vec![(min_x, min_y), (max_x, max_y)])
-        } else {
-            Geometry::Polygon(vec![vec![
-                (min_x, min_y),
-                (max_x, min_y),
-                (max_x, max_y),
-                (min_x, max_y),
-                (min_x, min_y),
-            ]])
-        }
-    }
-
     fn write_to<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         match self {
             Geometry::Point((x, y)) => {
@@ -339,9 +262,6 @@ struct SpoolHandler<'a> {
     relations: &'a [RelationRecord],
     streaming: bool,
     located_ways: usize,
-    pre_render: PreRenderStrategy,
-    max_area_m2: Option<f64>,
-    max_length_m: Option<f64>,
 }
 
 impl<'a> OsmHandler for SpoolHandler<'a> {
@@ -369,9 +289,6 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
             return Ok(());
         }
         let geometry = Geometry::Point(projected);
-        let Some(geometry) = self.prepare_geometry(geometry) else {
-            return Ok(());
-        };
         for indices in self.catalog.matching_layers(&normalized) {
             if self.selected[indices] {
                 self.spooler.write(indices, &geometry)?;
@@ -451,9 +368,6 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         } else {
             Geometry::Line(points)
         };
-        let Some(geometry) = self.prepare_geometry(geometry) else {
-            return Ok(());
-        };
         for indices in matches {
             if self.selected[indices] {
                 self.spooler.write(indices, &geometry)?;
@@ -473,32 +387,6 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
 }
 
 impl<'a> SpoolHandler<'a> {
-    fn prepare_geometry(&self, geometry: Geometry) -> Option<Geometry> {
-        match &geometry {
-            Geometry::Polygon(_) => {
-                if self
-                    .max_area_m2
-                    .is_some_and(|max_area| geometry.area() >= max_area)
-                {
-                    return None;
-                }
-            }
-            Geometry::Line(_) => {
-                if self
-                    .max_length_m
-                    .is_some_and(|max_length| geometry.length() >= max_length)
-                {
-                    return None;
-                }
-            }
-            Geometry::Point(_) => {}
-        }
-        Some(match self.pre_render {
-            PreRenderStrategy::Exact => geometry,
-            PreRenderStrategy::Bbox => geometry.to_bbox(),
-        })
-    }
-
     fn extent_contains(&self, point: (f64, f64)) -> bool {
         point.0 >= self.extent.min_x
             && point.0 <= self.extent.max_x
@@ -512,10 +400,8 @@ impl<'a> SpoolHandler<'a> {
                 let rings = assemble_rings(&relation.members, &self.relation_ways);
                 if !rings.is_empty() {
                     let geometry = Geometry::Polygon(rings);
-                    if let Some(geometry) = self.prepare_geometry(geometry) {
-                        for &layer_index in &relation.layers {
-                            self.spooler.write(layer_index, &geometry)?;
-                        }
+                    for &layer_index in &relation.layers {
+                        self.spooler.write(layer_index, &geometry)?;
                     }
                 } else if self.verbose > 1 {
                     eprintln!("DEBUG: skipping multipolygon relation without closed rings");
@@ -537,8 +423,7 @@ impl<'a> SpoolHandler<'a> {
                     }),
                     MemberType::Relation => None,
                 };
-                if let Some(geometry) = geometry.and_then(|geometry| self.prepare_geometry(geometry))
-                {
+                if let Some(geometry) = geometry {
                     for &layer_index in &relation.layers {
                         self.spooler.write(layer_index, &geometry)?;
                     }
@@ -621,7 +506,7 @@ fn is_polygon_way(tags: &crate::catalog::Tags) -> bool {
     tags.get("highway") == Some("platform") || tags.get("public_transport") == Some("platform")
 }
 
-fn rasterize_file(path: &Path, extent: &Extent, buffer_pixels: u32) -> Result<SparseRaster> {
+fn rasterize_file(path: &Path, extent: &Extent) -> Result<SparseRaster> {
     let mut raster = SparseRaster::new(extent.width, extent.height);
     let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
     let mut reader = BufReader::new(file);
@@ -635,7 +520,6 @@ fn rasterize_file(path: &Path, extent: &Extent, buffer_pixels: u32) -> Result<Sp
             Geometry::Line(line) => mark_line(&mut marks, extent, &line),
             Geometry::Polygon(rings) => mark_polygon(&mut marks, extent, &rings),
         }
-        marks.expand(extent, buffer_pixels);
         marks.burn_into(&mut raster);
     }
     if count == 0 {
@@ -749,11 +633,6 @@ fn render_in_work_dir(
     let multipolygon_way_ids = collector.multipolygon_way_ids;
     let needed_node_ids = collector.needed_node_ids;
     let streaming = options.pipeline == PipelineMode::Streaming;
-    let buffer_pixels = match (options.buffer_pixels, options.buffer_m) {
-        (Some(pixels), None) => pixels,
-        (None, Some(meters)) => (meters / options.resolution).ceil().max(0.0) as u32,
-        _ => 0,
-    };
     let spooler = Spooler::new(selected_layers, &spool_dir)?;
     let mut handler = SpoolHandler {
         catalog,
@@ -769,9 +648,6 @@ fn render_in_work_dir(
         relations: &relations,
         streaming,
         located_ways: 0,
-        pre_render: options.pre_render,
-        max_area_m2: options.max_area_m2,
-        max_length_m: options.max_length_m,
     };
     read_elements(&options.osm_input, &mut handler)?;
     if streaming && handler.located_ways == 0 {
@@ -799,7 +675,7 @@ fn render_in_work_dir(
                     eprintln!("WARNING: skipping empty layer {}", layer.name);
                     return Ok(None);
                 }
-                let raster = rasterize_file(&spool_path, &extent, buffer_pixels)?;
+                let raster = rasterize_file(&spool_path, &extent)?;
                 if raster.is_empty() {
                     eprintln!("WARNING: skipping empty layer {}", layer.name);
                     return Ok(None);

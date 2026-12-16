@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use osm_renderer::geo::parse_bbox;
-use osm_renderer::pipeline::{run, PipelineMode, PreRenderStrategy, RenderOptions};
+use osm_renderer::pipeline::{run, PipelineMode, RenderOptions};
 
 #[derive(Debug, Parser)]
 #[command(about = "Render high-detail OSM count COGs for geotiff_server/Terracotta")]
@@ -33,21 +33,6 @@ struct Args {
     /// Rendering pipeline: in-memory node index or locations-on-ways streaming
     #[arg(long, value_enum, default_value_t = PipelineMode::InMemory)]
     pipeline: PipelineMode,
-    /// Pre-render geometry strategy: exact geometry or full bounding boxes
-    #[arg(long, value_enum, default_value_t = PreRenderStrategy::Exact)]
-    pre_render: PreRenderStrategy,
-    /// Expand each feature footprint by this radius in metres
-    #[arg(long, value_name = "METERS", conflicts_with = "buffer_pixels")]
-    buffer_m: Option<f64>,
-    /// Expand each feature footprint by this radius in pixels
-    #[arg(long, value_name = "PIXELS", conflicts_with = "buffer_m")]
-    buffer_pixels: Option<u32>,
-    /// Exclude polygon features with area >= this many square metres
-    #[arg(long, visible_alias = "max-area", value_name = "M2")]
-    max_area_m2: Option<f64>,
-    /// Exclude line features with length >= this many metres
-    #[arg(long, visible_alias = "max-length", value_name = "M")]
-    max_length_m: Option<f64>,
     /// Increase logging verbosity (repeat for subprocess output)
     #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count)]
     verbose: u8,
@@ -73,24 +58,6 @@ fn main() -> ExitCode {
         eprintln!("ERROR: jobs must be positive");
         return ExitCode::from(2);
     }
-    if let Some(buffer_m) = args.buffer_m {
-        if !buffer_m.is_finite() || buffer_m < 0.0 {
-            eprintln!("ERROR: buffer-m must be non-negative");
-            return ExitCode::from(2);
-        }
-    }
-    if let Some(max_area_m2) = args.max_area_m2 {
-        if !max_area_m2.is_finite() || max_area_m2 <= 0.0 {
-            eprintln!("ERROR: max-area-m2 must be positive");
-            return ExitCode::from(2);
-        }
-    }
-    if let Some(max_length_m) = args.max_length_m {
-        if !max_length_m.is_finite() || max_length_m <= 0.0 {
-            eprintln!("ERROR: max-length-m must be positive");
-            return ExitCode::from(2);
-        }
-    }
     let options = RenderOptions {
         osm_input: args.osm_input,
         output_dir: args.output_dir,
@@ -102,11 +69,6 @@ fn main() -> ExitCode {
         keep_work: args.keep_work,
         verbose: args.verbose,
         pipeline: args.pipeline,
-        pre_render: args.pre_render,
-        buffer_m: args.buffer_m,
-        buffer_pixels: args.buffer_pixels,
-        max_area_m2: args.max_area_m2,
-        max_length_m: args.max_length_m,
     };
     match run(&options) {
         Ok(_) => ExitCode::SUCCESS,
