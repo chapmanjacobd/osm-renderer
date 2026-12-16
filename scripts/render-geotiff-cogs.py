@@ -36,7 +36,6 @@ GEOMETRY_LAYERS = (
     "other_relations",
 )
 BLOCK_SIZE = 512
-OVERVIEW_MAX_DIMENSION = 256
 MAX_PIXEL_VALUE = 255
 
 LAYER_SPEC_BY_NAME = {spec.name: spec for spec in LAYER_SPECS}
@@ -231,7 +230,7 @@ def write_sum_overview_tiff(raw_path: Path, multi_path: Path) -> None:
 
     overviews: list[np.ndarray] = []
     current = data
-    while max(current.shape[0], current.shape[1]) > OVERVIEW_MAX_DIMENSION:
+    while max(current.shape[0], current.shape[1]) > 1:
         current = _sum_overview(current)
         if current.size == 0:
             break

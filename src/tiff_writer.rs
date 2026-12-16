@@ -11,8 +11,6 @@ use tiff::tags::Tag;
 use crate::geo::Extent;
 use crate::raster::{SparseRaster, BLOCK_SIZE};
 
-const OVERVIEW_MAX_DIMENSION: u32 = 256;
-
 fn geokeys() -> Vec<u16> {
     vec![
         1, 1, 0, 3, // version, revision, minor, number of keys
@@ -100,10 +98,14 @@ pub fn write_cog_source(path: &Path, extent: &Extent, base: SparseRaster) -> Res
     loop {
         write_page(&mut tiff, &current, first.then_some(extent), !first)?;
         first = false;
-        if current.width.max(current.height) <= OVERVIEW_MAX_DIMENSION {
+        if current.width <= 1 && current.height <= 1 {
             break;
         }
-        current = current.downsample();
+        let next = current.downsample();
+        if next.width == current.width && next.height == current.height {
+            break;
+        }
+        current = next;
     }
     Ok(())
 }
