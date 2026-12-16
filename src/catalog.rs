@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
 const EMBEDDED_CATALOG: &str = include_str!("../layers.json");
@@ -174,6 +174,38 @@ impl Catalog {
 
     pub fn layer_index(&self, name: &str) -> Option<usize> {
         self.layers.iter().position(|layer| layer.name == name)
+    }
+}
+
+pub fn select_layers(catalog: &Catalog, value: Option<&str>) -> Result<Vec<usize>> {
+    match value {
+        None => Ok((0..catalog.layers.len()).collect()),
+        Some(value) => {
+            let names: Vec<&str> = value
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .collect();
+            if names.is_empty() {
+                bail!("no layer names selected");
+            }
+            let mut selected = Vec::new();
+            let mut unknown = Vec::new();
+            for name in names {
+                match catalog.layer_index(name) {
+                    Some(index) => {
+                        if !selected.contains(&index) {
+                            selected.push(index);
+                        }
+                    }
+                    None => unknown.push(name),
+                }
+            }
+            if !unknown.is_empty() {
+                bail!("unknown layer(s): {}", unknown.join(", "));
+            }
+            Ok(selected)
+        }
     }
 }
 

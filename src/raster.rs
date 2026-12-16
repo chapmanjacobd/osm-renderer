@@ -615,9 +615,18 @@ impl FeatureMarks {
             .push(((y as u64) << 32) | (x as u64 & 0xffff_ffff));
     }
 
-    pub fn burn_into(&mut self, raster: &mut SparseRaster) {
+    pub fn deduplicate(&mut self) {
         self.pixels.sort_unstable();
         self.pixels.dedup();
+    }
+
+    pub fn encoded_pixels(&mut self) -> &[u64] {
+        self.deduplicate();
+        &self.pixels
+    }
+
+    pub fn burn_into(&mut self, raster: &mut SparseRaster) {
+        self.deduplicate();
         for code in &self.pixels {
             let x = (code & 0xffff_ffff) as i64;
             let y = (code >> 32) as i64;

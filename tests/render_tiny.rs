@@ -145,6 +145,114 @@ fn streaming_pipeline_rejects_ways_without_locations() {
 }
 
 #[test]
+fn tiled_streaming_matches_single_extent_across_tile_seams() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let located = osmium_build_located_pbf(&osm, temp.path());
+    let layers = "osm_cafes,osm_ambiguous_buildings,osm_residential";
+    let direct_dir = temp.path().join("direct");
+    let direct = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--pipeline")
+        .arg("streaming")
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("2")
+        .arg("--score")
+        .arg("--score-connectivity")
+        .arg("8")
+        .arg("--layers")
+        .arg(layers)
+        .arg(&located)
+        .arg(&direct_dir)
+        .output()
+        .unwrap();
+    assert!(
+        direct.status.success(),
+        "{}",
+        String::from_utf8_lossy(&direct.stderr)
+    );
+    let tiled_dir = temp.path().join("tiled");
+    let tiled = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--pipeline")
+        .arg("streaming")
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("2")
+        .arg("--tile-size")
+        .arg("512")
+        .arg("--halo-cells")
+        .arg("1")
+        .arg("--score")
+        .arg("--score-connectivity")
+        .arg("8")
+        .arg("--layers")
+        .arg(layers)
+        .arg(&located)
+        .arg(&tiled_dir)
+        .output()
+        .unwrap();
+    assert!(
+        tiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&tiled.stderr)
+    );
+    let compare = Command::new("python3")
+        .arg("-c")
+        .arg(
+            r#"
+import sys
+from pathlib import Path
+from osgeo import gdal
+import numpy as np
+gdal.UseExceptions()
+direct_dir, tiled_dir = Path(sys.argv[1]), Path(sys.argv[2])
+tile_size, halo = 512, 1
+for direct_path in sorted(direct_dir.glob("*.tif")):
+    layer = direct_path.stem
+    with gdal.Open(str(direct_path)) as source:
+        expected = source.ReadAsArray()
+        width, height = source.RasterXSize, source.RasterYSize
+    actual = np.zeros((height, width), dtype=expected.dtype)
+    columns = (width + tile_size - 1) // tile_size
+    rows = (height + tile_size - 1) // tile_size
+    for row in range(rows):
+        y0 = row * tile_size
+        y1 = min(y0 + tile_size, height)
+        ry0 = max(0, y0 - halo)
+        ry1 = min(height, y1 + halo)
+        for column in range(columns):
+            x0 = column * tile_size
+            x1 = min(x0 + tile_size, width)
+            rx0 = max(0, x0 - halo)
+            rx1 = min(width, x1 + halo)
+            tile_path = tiled_dir / f"x{column:04d}_y{row:04d}" / f"{layer}.tif"
+            if not tile_path.is_file():
+                continue
+            with gdal.Open(str(tile_path)) as tile:
+                data = tile.ReadAsArray(x0 - rx0, ry1 - y1, x1 - x0, y1 - y0)
+            actual[height - y1:height - y0, x0:x1] = data
+    if not np.array_equal(actual, expected):
+        raise SystemExit(f"tile mosaics differ for {layer}")
+"#,
+        )
+        .arg(&direct_dir)
+        .arg(&tiled_dir)
+        .output()
+        .unwrap();
+    assert!(
+        compare.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compare.stderr)
+    );
+}
+
+#[test]
 fn streaming_pipeline_accepts_point_only_layer_with_locations_on_ways() {
     let temp = TempDir::new().unwrap();
     let osm = tiny_osm(temp.path());

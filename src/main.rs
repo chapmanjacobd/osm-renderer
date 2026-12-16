@@ -55,6 +55,15 @@ struct Args {
     /// Restrict --score to a uniform 4-, 8- (3x3), or 24-connected (5x5) box sum
     #[arg(long, value_enum)]
     score_connectivity: Option<ScoreConnectivity>,
+    /// Render in a single streaming pass as spatial tiles of this many interior pixels
+    #[arg(long)]
+    tile_size: Option<u32>,
+    /// Halo cells around each tiled extent (default: 1)
+    #[arg(long, default_value_t = 1)]
+    halo_cells: u32,
+    /// Read or create cached relation metadata at this path
+    #[arg(long)]
+    relations_cache: Option<PathBuf>,
     /// Increase logging verbosity (repeat for subprocess output)
     #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count)]
     verbose: u8,
@@ -128,6 +137,9 @@ fn main() -> ExitCode {
         score_float: args.score_float,
         score_sigma_m: args.score_sigma_m,
         score_connectivity: args.score_connectivity,
+        tile_size: args.tile_size,
+        halo_cells: args.halo_cells,
+        relations_cache: args.relations_cache,
     };
     match run(&options) {
         Ok(_) => ExitCode::SUCCESS,

@@ -7,15 +7,17 @@ use std::process::Command;
 use anyhow::{anyhow, bail, Context, Result};
 use rayon::prelude::*;
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, select_layers};
 use crate::geo::{extent_for, project, Extent};
-use crate::osm::{read_elements, MemberType, OsmHandler, RelationMember, TagPairs};
+use crate::osm::{MemberType, OsmHandler, TagPairs, read_elements};
 use crate::raster::{
-    kernel_density, kernel_density_float, kernel_score, kernel_score_connectivity,
-    kernel_score_connectivity_float, kernel_score_float, mark_line, mark_point, mark_polygon,
-    DownsampleMode, FeatureMarks, SparseRaster,
+    DownsampleMode, FeatureMarks, SparseRaster, kernel_density, kernel_density_float, kernel_score,
+    kernel_score_connectivity, kernel_score_connectivity_float, kernel_score_float, mark_line,
+    mark_point, mark_polygon,
 };
+use crate::relations::{RelationMetadata, RelationRecord};
 use crate::tiff_writer::{write_cog_source, write_cog_source_float};
+use crate::tiled::run_tiled;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum PipelineMode {
@@ -43,6 +45,9 @@ pub struct RenderOptions {
     pub score_float: bool,
     pub score_sigma_m: Option<f64>,
     pub score_connectivity: Option<crate::raster::ScoreConnectivity>,
+    pub tile_size: Option<u32>,
+    pub halo_cells: u32,
+    pub relations_cache: Option<PathBuf>,
 }
 
 #[derive(Debug, Default)]
@@ -52,14 +57,23 @@ pub struct RenderSummary {
 }
 
 #[derive(Debug)]
-enum Geometry {
+pub(crate) enum Geometry {
     Point((f64, f64)),
     Line(Vec<(f64, f64)>),
     Polygon(Vec<Vec<(f64, f64)>>),
 }
 
 impl Geometry {
-    fn intersects_extent(&self, extent: &Extent) -> bool {
+    pub(crate) fn intersects_extent(&self, extent: &Extent) -> bool {
+        self.bounds().is_some_and(|bounds| {
+            bounds.2 >= extent.min_x
+                && bounds.0 <= extent.max_x
+                && bounds.3 >= extent.min_y
+                && bounds.1 <= extent.max_y
+        })
+    }
+
+    pub(crate) fn bounds(&self) -> Option<(f64, f64, f64, f64)> {
         let mut min_x = f64::INFINITY;
         let mut min_y = f64::INFINITY;
         let mut max_x = f64::NEG_INFINITY;
@@ -87,11 +101,7 @@ impl Geometry {
                 }
             }
         }
-        any
-            && max_x >= extent.min_x
-            && min_x <= extent.max_x
-            && max_y >= extent.min_y
-            && min_y <= extent.max_y
+        any.then_some((min_x, min_y, max_x, max_y))
     }
 
     fn write_to<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
@@ -176,90 +186,10 @@ fn read_geometry<R: Read>(reader: &mut R) -> std::io::Result<Option<Geometry>> {
 }
 
 #[derive(Debug, Clone)]
-struct WayData {
-    refs: Vec<i64>,
-    points: Vec<(f64, f64)>,
-    polygon: bool,
-}
-
-#[derive(Debug, Clone)]
-struct RelationRecord {
-    members: Vec<RelationMember>,
-    layers: Vec<usize>,
-    is_multipolygon: bool,
-}
-
-struct RelationCollector<'a> {
-    catalog: &'a Catalog,
-    selected: &'a [bool],
-    relations: Vec<RelationRecord>,
-    needed_way_ids: HashSet<i64>,
-    multipolygon_way_ids: HashSet<i64>,
-    needed_node_ids: HashSet<i64>,
-}
-
-impl<'a> OsmHandler for RelationCollector<'a> {
-    fn on_node(&mut self, _id: i64, _lon: f64, _lat: f64, _tags: TagPairs) -> Result<()> {
-        Ok(())
-    }
-
-    fn on_way(
-        &mut self,
-        _id: i64,
-        _refs: Vec<i64>,
-        _locations: Option<Vec<(f64, f64)>>,
-        _tags: TagPairs,
-    ) -> Result<()> {
-        Ok(())
-    }
-
-    fn on_relation(
-        &mut self,
-        _id: i64,
-        members: Vec<RelationMember>,
-        tags: TagPairs,
-    ) -> Result<()> {
-        if tags.is_empty() || members.is_empty() {
-            return Ok(());
-        }
-        let normalized = self
-            .catalog
-            .normalize_tags(tags.iter().map(|(k, v)| (k.as_str(), v.as_str())));
-        if normalized.is_empty() {
-            return Ok(());
-        }
-        let layers: Vec<usize> = self
-            .catalog
-            .matching_layers(&normalized)
-            .into_iter()
-            .filter(|&index| self.selected[index])
-            .collect();
-        if layers.is_empty() {
-            return Ok(());
-        }
-        let relation_type = tags
-            .iter()
-            .find(|(key, _)| key == "type")
-            .map(|(_, value)| value.as_str())
-            .unwrap_or("");
-        let is_multipolygon = relation_type == "multipolygon" || relation_type == "boundary";
-        for member in &members {
-            if member.member_type == MemberType::Way {
-                self.needed_way_ids.insert(member.id);
-                if is_multipolygon {
-                    self.multipolygon_way_ids.insert(member.id);
-                }
-            } else if member.member_type == MemberType::Node {
-                self.needed_node_ids.insert(member.id);
-            }
-        }
-        self.relations.push(RelationRecord {
-            members,
-            layers,
-            is_multipolygon,
-        });
-        Ok(())
-    }
+pub(crate) struct WayData {
+    pub(crate) refs: Vec<i64>,
+    pub(crate) points: Vec<(f64, f64)>,
+    pub(crate) polygon: bool,
 }
 
 struct Spooler {
@@ -432,10 +362,20 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
     fn on_relation(
         &mut self,
         _id: i64,
-        _members: Vec<RelationMember>,
+        _members: Vec<crate::osm::RelationMember>,
         _tags: TagPairs,
     ) -> Result<()> {
         Ok(())
+    }
+
+    fn wants_way_geometry(&self, id: i64, tags: &TagPairs) -> bool {
+        !tags.is_empty() || self.needed_way_ids.contains(&id)
+    }
+
+    fn on_way_skipped(&mut self, has_locations: bool) {
+        if self.streaming && has_locations {
+            self.located_ways += 1;
+        }
     }
 }
 
@@ -448,51 +388,68 @@ impl<'a> SpoolHandler<'a> {
     }
 
     fn spool_relations(&mut self) -> Result<()> {
-        for relation in self.relations {
-            if relation.is_multipolygon {
-                let rings = assemble_rings(&relation.members, &self.relation_ways);
-                if !rings.is_empty() {
-                    let geometry = Geometry::Polygon(rings);
-                    if geometry.intersects_extent(&self.extent) {
-                        for &layer_index in &relation.layers {
-                            self.spooler.write(layer_index, &geometry)?;
-                        }
-                    }
-                } else if self.verbose > 1 {
-                    eprintln!("DEBUG: skipping multipolygon relation without closed rings");
-                }
-                continue;
-            }
-            for member in &relation.members {
-                let geometry = match member.member_type {
-                    MemberType::Node => self
-                        .node_coords
-                        .get(&member.id)
-                        .map(|&point| Geometry::Point(point)),
-                    MemberType::Way => self.relation_ways.get(&member.id).map(|way| {
-                        if way.polygon {
-                            Geometry::Polygon(vec![way.points.clone()])
-                        } else {
-                            Geometry::Line(way.points.clone())
-                        }
-                    }),
-                    MemberType::Relation => None,
-                };
-                if let Some(geometry) = geometry {
-                    if geometry.intersects_extent(&self.extent) {
-                        for &layer_index in &relation.layers {
-                            self.spooler.write(layer_index, &geometry)?;
-                        }
+        emit_relation_geometries(
+            self.relations,
+            &self.relation_ways,
+            &self.node_coords,
+            self.verbose,
+            |geometry, layers| {
+                if geometry.intersects_extent(&self.extent) {
+                    for &layer_index in layers {
+                        self.spooler.write(layer_index, geometry)?;
                     }
                 }
-            }
-        }
-        Ok(())
+                Ok(())
+            },
+        )
     }
 }
 
-fn assemble_rings(
-    members: &[RelationMember],
+pub(crate) fn emit_relation_geometries<F>(
+    relations: &[RelationRecord],
+    relation_ways: &HashMap<i64, WayData>,
+    node_coords: &HashMap<i64, (f64, f64)>,
+    verbose: u8,
+    mut emit: F,
+) -> Result<()>
+where
+    F: FnMut(&Geometry, &[usize]) -> Result<()>,
+{
+    for relation in relations {
+        if relation.is_multipolygon {
+            let rings = assemble_rings(&relation.members, relation_ways);
+            if !rings.is_empty() {
+                let geometry = Geometry::Polygon(rings);
+                emit(&geometry, &relation.layers)?;
+            } else if verbose > 1 {
+                eprintln!("DEBUG: skipping multipolygon relation without closed rings");
+            }
+            continue;
+        }
+        for member in &relation.members {
+            let geometry = match member.member_type {
+                MemberType::Node => node_coords
+                    .get(&member.id)
+                    .map(|&point| Geometry::Point(point)),
+                MemberType::Way => relation_ways.get(&member.id).map(|way| {
+                    if way.polygon {
+                        Geometry::Polygon(vec![way.points.clone()])
+                    } else {
+                        Geometry::Line(way.points.clone())
+                    }
+                }),
+                MemberType::Relation => None,
+            };
+            if let Some(geometry) = geometry {
+                emit(&geometry, &relation.layers)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn assemble_rings(
+    members: &[crate::relations::RelationMemberRef],
     ways: &HashMap<i64, WayData>,
 ) -> Vec<Vec<(f64, f64)>> {
     let mut remaining: Vec<WayData> = members
@@ -530,7 +487,7 @@ fn assemble_rings(
     rings
 }
 
-fn is_closed_way(refs: &[i64]) -> bool {
+pub(crate) fn is_closed_way(refs: &[i64]) -> bool {
     refs.len() >= 2 && refs.first() == refs.last()
 }
 
@@ -553,7 +510,7 @@ const POLYGON_KEYS: &[&str] = &[
     "tourism",
 ];
 
-fn is_polygon_way(tags: &crate::catalog::Tags) -> bool {
+pub(crate) fn is_polygon_way(tags: &crate::catalog::Tags) -> bool {
     if POLYGON_KEYS
         .iter()
         .any(|key| tags.get(key).is_some_and(|value| !value.is_empty()))
@@ -561,6 +518,109 @@ fn is_polygon_way(tags: &crate::catalog::Tags) -> bool {
         return true;
     }
     tags.get("highway") == Some("platform") || tags.get("public_transport") == Some("platform")
+}
+
+pub(crate) fn finish_layer(
+    options: &RenderOptions,
+    layer_name: &str,
+    extent: &Extent,
+    raster: SparseRaster,
+    source_path: &Path,
+    cog_temp: &Path,
+    target_path: &Path,
+) -> Result<Option<u64>> {
+    let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
+    let score_sigma_m = options.score_sigma_m.unwrap_or(options.resolution);
+    if raster.is_empty() {
+        eprintln!("WARNING: skipping empty layer {layer_name}");
+        return Ok(None);
+    }
+    if let Some(parent) = target_path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("create {}", parent.display()))?;
+    }
+    let predictor;
+    if options.density && options.density_float {
+        let density = kernel_density_float(&raster, extent, density_sigma_m);
+        if density.is_empty() {
+            eprintln!("WARNING: skipping empty layer {layer_name}");
+            return Ok(None);
+        }
+        write_cog_source_float(source_path, extent, density)?;
+        predictor = "PREDICTOR=3";
+    } else if options.score && options.score_float {
+        let score = if let Some(connectivity) = options.score_connectivity {
+            kernel_score_connectivity_float(&raster, connectivity)
+        } else {
+            kernel_score_float(&raster, extent, score_sigma_m)
+        };
+        if score.is_empty() {
+            eprintln!("WARNING: skipping empty layer {layer_name}");
+            return Ok(None);
+        }
+        write_cog_source_float(source_path, extent, score)?;
+        predictor = "PREDICTOR=3";
+    } else {
+        let (raster, downsample_mode) = if let Some(connectivity) = options
+            .score_connectivity
+            .filter(|_| options.score)
+        {
+            (
+                kernel_score_connectivity(&raster, connectivity),
+                DownsampleMode::Average,
+            )
+        } else if options.score {
+            (
+                kernel_score(&raster, extent, score_sigma_m),
+                DownsampleMode::Average,
+            )
+        } else if options.density {
+            (
+                kernel_density(&raster, extent, density_sigma_m),
+                DownsampleMode::Average,
+            )
+        } else {
+            (raster, DownsampleMode::Sum)
+        };
+        if raster.is_empty() {
+            eprintln!("WARNING: skipping empty layer {layer_name}");
+            return Ok(None);
+        }
+        write_cog_source(source_path, extent, raster, downsample_mode)?;
+        predictor = "PREDICTOR=2";
+    }
+    let output = Command::new("gdal_translate")
+        .args([
+            "-q",
+            "-of",
+            "COG",
+            "-co",
+            "COMPRESS=DEFLATE",
+            "-co",
+            predictor,
+            "-co",
+            "BLOCKSIZE=512",
+            "-co",
+            "OVERVIEWS=AUTO",
+            "-co",
+            "NUM_THREADS=ALL_CPUS",
+            "-co",
+            "SPARSE_OK=TRUE",
+        ])
+        .arg(source_path)
+        .arg(cog_temp)
+        .output()
+        .context("run gdal_translate")?;
+    if !output.status.success() {
+        bail!(
+            "gdal_translate failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    fs::rename(cog_temp, target_path)?;
+    let _ = fs::remove_file(source_path);
+    let size = fs::metadata(target_path)?.len();
+    Ok(Some(size))
 }
 
 fn rasterize_file(path: &Path, extent: &Extent) -> Result<SparseRaster> {
@@ -585,38 +645,6 @@ fn rasterize_file(path: &Path, extent: &Extent) -> Result<SparseRaster> {
     Ok(raster)
 }
 
-fn select_layers(catalog: &Catalog, value: Option<&str>) -> Result<Vec<usize>> {
-    match value {
-        None => Ok((0..catalog.layers.len()).collect()),
-        Some(value) => {
-            let names: Vec<&str> = value
-                .split(',')
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .collect();
-            if names.is_empty() {
-                bail!("no layer names selected");
-            }
-            let mut selected = Vec::new();
-            let mut unknown = Vec::new();
-            for name in names {
-                match catalog.layer_index(name) {
-                    Some(index) => {
-                        if !selected.contains(&index) {
-                            selected.push(index);
-                        }
-                    }
-                    None => unknown.push(name),
-                }
-            }
-            if !unknown.is_empty() {
-                bail!("unknown layer(s): {}", unknown.join(", "));
-            }
-            Ok(selected)
-        }
-    }
-}
-
 pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
     if options.density && options.score {
         bail!("density and score modes are mutually exclusive");
@@ -631,6 +659,12 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
     }
     if options.score_sigma_m.is_some() && options.score_connectivity.is_some() {
         bail!("score sigma cannot be combined with score connectivity");
+    }
+    if options.tile_size == Some(0) {
+        bail!("tile size must be positive");
+    }
+    if options.tile_size.is_some() && options.pipeline != PipelineMode::Streaming {
+        bail!("tiled rendering requires --pipeline streaming with LocationsOnWays");
     }
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
     if density_sigma_m <= 0.0 || !density_sigma_m.is_finite() {
@@ -693,13 +727,18 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
             .tempdir()?
             .keep()
     };
-    let result = render_in_work_dir(
-        options,
-        &catalog,
-        &selected_layers,
-        extent,
-        &work_dir,
-    );
+    let result = if let Some(tile_size) = options.tile_size {
+        run_tiled(
+            options,
+            &catalog,
+            &selected_layers,
+            extent,
+            tile_size,
+            &work_dir,
+        )
+    } else {
+        render_in_work_dir(options, &catalog, &selected_layers, extent, &work_dir)
+    };
     if options.keep_work {
         eprintln!("INFO: keeping working directory {}", work_dir.display());
     } else {
@@ -715,28 +754,19 @@ fn render_in_work_dir(
     extent: Extent,
     work_dir: &Path,
 ) -> Result<RenderSummary> {
-    let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
-    let score_sigma_m = options.score_sigma_m.unwrap_or(options.resolution);
     let spool_dir = work_dir.join("spool");
     fs::create_dir_all(&spool_dir)?;
     let mut selected = vec![false; catalog.layers.len()];
     for &index in selected_layers {
         selected[index] = true;
     }
-    eprintln!("INFO: reading OSM extract and classifying features");
-    let mut collector = RelationCollector {
+    let metadata = RelationMetadata::load_or_build(
+        &options.osm_input,
+        options.relations_cache.as_deref(),
         catalog,
-        selected: &selected,
-        relations: Vec::new(),
-        needed_way_ids: HashSet::new(),
-        multipolygon_way_ids: HashSet::new(),
-        needed_node_ids: HashSet::new(),
-    };
-    read_elements(&options.osm_input, &mut collector)?;
-    let relations = collector.relations;
-    let needed_way_ids = collector.needed_way_ids;
-    let multipolygon_way_ids = collector.multipolygon_way_ids;
-    let needed_node_ids = collector.needed_node_ids;
+        selected_layers,
+    )?;
+    eprintln!("INFO: reading OSM extract and classifying features");
     let streaming = options.pipeline == PipelineMode::Streaming;
     let spooler = Spooler::new(selected_layers, &spool_dir)?;
     let mut handler = SpoolHandler {
@@ -746,11 +776,11 @@ fn render_in_work_dir(
         node_coords: HashMap::new(),
         spooler,
         verbose: options.verbose,
-        needed_way_ids: &needed_way_ids,
-        multipolygon_way_ids: &multipolygon_way_ids,
-        needed_node_ids: &needed_node_ids,
+        needed_way_ids: &metadata.needed_way_ids,
+        multipolygon_way_ids: &metadata.multipolygon_way_ids,
+        needed_node_ids: &metadata.needed_node_ids,
         relation_ways: HashMap::new(),
-        relations: &relations,
+        relations: &metadata.relations,
         streaming,
         located_ways: 0,
     };
@@ -781,94 +811,21 @@ fn render_in_work_dir(
                     return Ok(None);
                 }
                 let raster = rasterize_file(&spool_path, &extent)?;
-                if raster.is_empty() {
-                    eprintln!("WARNING: skipping empty layer {}", layer.name);
-                    return Ok(None);
-                }
                 let source_path = work_dir.join(format!("{}.multi.tif", layer.name));
-                let predictor;
-                if options.density && options.density_float {
-                    let density = kernel_density_float(&raster, &extent, density_sigma_m);
-                    if density.is_empty() {
-                        eprintln!("WARNING: skipping empty layer {}", layer.name);
-                        return Ok(None);
-                    }
-                    write_cog_source_float(&source_path, &extent, density)?;
-                    predictor = "PREDICTOR=3";
-                } else if options.score && options.score_float {
-                    let score = if let Some(connectivity) = options.score_connectivity {
-                        kernel_score_connectivity_float(&raster, connectivity)
-                    } else {
-                        kernel_score_float(&raster, &extent, score_sigma_m)
-                    };
-                    if score.is_empty() {
-                        eprintln!("WARNING: skipping empty layer {}", layer.name);
-                        return Ok(None);
-                    }
-                    write_cog_source_float(&source_path, &extent, score)?;
-                    predictor = "PREDICTOR=3";
-                } else {
-                    let (raster, downsample_mode) = if let Some(connectivity) =
-                        options.score_connectivity
-                        .filter(|_| options.score)
-                    {
-                        (
-                            kernel_score_connectivity(&raster, connectivity),
-                            DownsampleMode::Average,
-                        )
-                    } else if options.score {
-                        (
-                            kernel_score(&raster, &extent, score_sigma_m),
-                            DownsampleMode::Average,
-                        )
-                    } else if options.density {
-                        (
-                            kernel_density(&raster, &extent, density_sigma_m),
-                            DownsampleMode::Average,
-                        )
-                    } else {
-                        (raster, DownsampleMode::Sum)
-                    };
-                    if raster.is_empty() {
-                        eprintln!("WARNING: skipping empty layer {}", layer.name);
-                        return Ok(None);
-                    }
-                    write_cog_source(&source_path, &extent, raster, downsample_mode)?;
-                    predictor = "PREDICTOR=2";
-                }
                 let cog_temp = work_dir.join(format!("{}.cog.tif", layer.name));
                 let target_path = options.output_dir.join(format!("{}.tif", layer.name));
-                let output = Command::new("gdal_translate")
-                    .args([
-                        "-q",
-                        "-of",
-                        "COG",
-                        "-co",
-                        "COMPRESS=DEFLATE",
-                        "-co",
-                        predictor,
-                        "-co",
-                        "BLOCKSIZE=512",
-                        "-co",
-                        "OVERVIEWS=AUTO",
-                        "-co",
-                        "NUM_THREADS=ALL_CPUS",
-                        "-co",
-                        "SPARSE_OK=TRUE",
-                    ])
-                    .arg(&source_path)
-                    .arg(&cog_temp)
-                    .output()
-                    .context("run gdal_translate")?;
-                if !output.status.success() {
-                    bail!(
-                        "gdal_translate failed: {}",
-                        String::from_utf8_lossy(&output.stderr)
-                    );
-                }
-                fs::rename(&cog_temp, &target_path)?;
-                let _ = fs::remove_file(&source_path);
-                let size = fs::metadata(&target_path)?.len();
+                let Some(size) = finish_layer(
+                    options,
+                    &layer.name,
+                    &extent,
+                    raster,
+                    &source_path,
+                    &cog_temp,
+                    &target_path,
+                )?
+                else {
+                    return Ok(None);
+                };
                 eprintln!(
                     "INFO: rendered {}.tif ({}, {} bytes)",
                     layer.name, layer.label, size

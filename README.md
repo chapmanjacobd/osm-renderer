@@ -17,6 +17,15 @@ The CLI supports the same arguments as `scripts/render-geotiff-cogs.py`.
 `--pipeline streaming` skips the node index by reading a PBF prepared with
 `osmium add-locations-to-ways`; see [docs/planet-rendering.md](../../docs/planet-rendering.md).
 
+`--tile-size <PIXELS>` with `--pipeline streaming` enables the single-pass
+tiled renderer. The PBF is read once; matched features route deduplicated
+pixel marks into per-tile spools (one-cell halo by default via
+`--halo-cells 1`), then tiles are rendered in parallel to
+`OUTPUT_DIR/<tile_id>/<layer>.tif` and can be cropped/mosaicked downstream.
+`--relations-cache <PATH>` reuses cached relation metadata; the companion
+`osm-relations` binary builds it with:
+`osm-relations planet.osm.pbf relations.bin [--layers ...] [--reuse]`.
+
 `--density` renders unscaled Gaussian-smoothed kernel density instead of raw
 counts. The bandwidth defaults to the output resolution and can be overridden
 with `--density-sigma-m <METRES>`. Default density output is rounded to `Byte`

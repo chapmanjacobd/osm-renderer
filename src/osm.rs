@@ -44,6 +44,29 @@ pub trait OsmHandler {
         members: Vec<RelationMember>,
         tags: TagPairs,
     ) -> Result<()>;
+
+    fn wants_way_geometry(&self, _id: i64, _tags: &TagPairs) -> bool {
+        true
+    }
+
+    fn on_way_skipped(&mut self, _has_locations: bool) {}
+}
+
+pub trait RelationHandler {
+    fn on_relation(
+        &mut self,
+        id: i64,
+        members: Vec<(MemberType, i64)>,
+        tags: TagPairs,
+    ) -> Result<()>;
+}
+
+fn member_type(value: RelMemberType) -> MemberType {
+    match value {
+        RelMemberType::Node => MemberType::Node,
+        RelMemberType::Way => MemberType::Way,
+        RelMemberType::Relation => MemberType::Relation,
+    }
 }
 
 pub fn read_elements(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
@@ -58,64 +81,160 @@ pub fn read_elements(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
     }
 }
 
+pub fn read_relations(path: &Path, handler: &mut dyn RelationHandler) -> Result<()> {
+    let is_pbf = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pbf"));
+    if !is_pbf {
+        struct Adapter<'a> {
+            inner: &'a mut dyn RelationHandler,
+        }
+
+        impl OsmHandler for Adapter<'_> {
+            fn on_node(
+                &mut self,
+                _id: i64,
+                _lon: f64,
+                _lat: f64,
+                _tags: TagPairs,
+            ) -> Result<()> {
+                Ok(())
+            }
+
+            fn on_way(
+                &mut self,
+                _id: i64,
+                _refs: Vec<i64>,
+                _locations: Option<Vec<(f64, f64)>>,
+                _tags: TagPairs,
+            ) -> Result<()> {
+                Ok(())
+            }
+
+            fn on_relation(
+                &mut self,
+                id: i64,
+                members: Vec<RelationMember>,
+                tags: TagPairs,
+            ) -> Result<()> {
+                self.inner.on_relation(
+                    id,
+                    members
+                        .into_iter()
+                        .map(|member| (member.member_type, member.id))
+                        .collect(),
+                    tags,
+                )
+            }
+        }
+
+        return read_elements(path, &mut Adapter { inner: handler });
+    }
+    let reader = ElementReader::from_path(path)
+        .with_context(|| format!("open {}", path.display()))?;
+    let mut handler_error: Option<anyhow::Error> = None;
+    reader
+        .for_each(|element| {
+            if handler_error.is_some() {
+                return;
+            }
+            let Element::Relation(relation) = element else {
+                return;
+            };
+            let members: Vec<(MemberType, i64)> = relation
+                .members()
+                .map(|member| (member_type(member.member_type), member.member_id))
+                .collect();
+            let tags: TagPairs = relation
+                .tags()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect();
+            if let Err(error) = handler.on_relation(relation.id(), members, tags) {
+                handler_error = Some(error);
+            }
+        })
+        .with_context(|| format!("decode relations from {}", path.display()))?;
+    if let Some(error) = handler_error {
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn read_pbf(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
     let reader = ElementReader::from_path(path)
         .with_context(|| format!("open {}", path.display()))?;
+    let mut handler_error: Option<anyhow::Error> = None;
     reader
-        .for_each(|element| match element {
-            Element::Node(node) => {
-                let tags: TagPairs = node
-                    .tags()
-                    .map(|(key, value)| (key.to_string(), value.to_string()))
-                    .collect();
-                let _ = handler.on_node(node.id(), node.lon(), node.lat(), tags);
+        .for_each(|element| {
+            if handler_error.is_some() {
+                return;
             }
-            Element::DenseNode(node) => {
-                let tags: TagPairs = node
-                    .tags()
-                    .map(|(key, value)| (key.to_string(), value.to_string()))
-                    .collect();
-                let _ = handler.on_node(node.id(), node.lon(), node.lat(), tags);
-            }
-            Element::Way(way) => {
-                let refs: Vec<i64> = way.refs().collect();
-                let location_iter = way.node_locations();
-                let locations = if location_iter.len() > 0 {
-                    Some(
-                        location_iter
-                            .map(|location| (location.lon(), location.lat()))
-                            .collect(),
-                    )
-                } else {
-                    None
-                };
-                let tags: TagPairs = way
-                    .tags()
-                    .map(|(key, value)| (key.to_string(), value.to_string()))
-                    .collect();
-                let _ = handler.on_way(way.id(), refs, locations, tags);
-            }
-            Element::Relation(relation) => {
-                let members: Vec<RelationMember> = relation
-                    .members()
-                    .map(|member| RelationMember {
-                        member_type: match member.member_type {
-                            RelMemberType::Node => MemberType::Node,
-                            RelMemberType::Way => MemberType::Way,
-                            RelMemberType::Relation => MemberType::Relation,
-                        },
-                        id: member.member_id,
-                        role: member.role().unwrap_or("").to_string(),
-                    })
-                    .collect();
-                let tags: TagPairs = relation
-                    .tags()
-                    .map(|(key, value)| (key.to_string(), value.to_string()))
-                    .collect();
-                let _ = handler.on_relation(relation.id(), members, tags);
+            let result = match element {
+                Element::Node(node) => {
+                    let tags: TagPairs = node
+                        .tags()
+                        .map(|(key, value)| (key.to_string(), value.to_string()))
+                        .collect();
+                    handler.on_node(node.id(), node.lon(), node.lat(), tags)
+                }
+                Element::DenseNode(node) => {
+                    let tags: TagPairs = node
+                        .tags()
+                        .map(|(key, value)| (key.to_string(), value.to_string()))
+                        .collect();
+                    handler.on_node(node.id(), node.lon(), node.lat(), tags)
+                }
+                Element::Way(way) => {
+                    let tags: TagPairs = way
+                        .tags()
+                        .map(|(key, value)| (key.to_string(), value.to_string()))
+                        .collect();
+                    if !handler.wants_way_geometry(way.id(), &tags) {
+                        handler.on_way_skipped(way.node_locations().len() > 0);
+                        Ok(())
+                    } else {
+                        let refs: Vec<i64> = way.refs().collect();
+                        let location_iter = way.node_locations();
+                        let locations = if location_iter.len() > 0 {
+                            Some(
+                                location_iter
+                                    .map(|location| (location.lon(), location.lat()))
+                                    .collect(),
+                            )
+                        } else {
+                            None
+                        };
+                        handler.on_way(way.id(), refs, locations, tags)
+                    }
+                }
+                Element::Relation(relation) => {
+                    let members: Vec<RelationMember> = relation
+                        .members()
+                        .map(|member| {
+                            let role = member.role().unwrap_or("").to_string();
+                            RelationMember {
+                                member_type: member_type(member.member_type),
+                                id: member.member_id,
+                                role,
+                            }
+                        })
+                        .collect();
+                    let tags: TagPairs = relation
+                        .tags()
+                        .map(|(key, value)| (key.to_string(), value.to_string()))
+                        .collect();
+                    handler.on_relation(relation.id(), members, tags)
+                }
+            };
+            if let Err(error) = result {
+                handler_error = Some(error);
             }
         })
-        .context("decode OSM PBF")?;
+        .with_context(|| format!("decode OSM PBF {}", path.display()))?;
+    if let Some(error) = handler_error {
+        return Err(error);
+    }
     Ok(())
 }
 
