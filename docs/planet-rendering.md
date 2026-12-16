@@ -67,6 +67,118 @@ OOM-killed. `sparse_mmap_array` or `sparse_file_array` scales with node count.
    tile-table overhead, so the storage target is feasible; the tiled streaming
    layout is the remaining engineering work.
 
+## Pipeline manager script
+
+`scripts/planet-geotiff.py` manages the documented download, preparation,
+tiling, halo rendering, cropping, and mosaic stages:
+
+```sh
+# Full workflow: download planet-latest.osm.pbf, add LocationsOnWays,
+# plan tiles, render 200 m weighted Byte 8-connected score, and mosaic.
+scripts/planet-geotiff.py all \
+  --work-dir /var/tmp/planet-geotiff \
+  --resolution 200 \
+  --tile-size 8192 \
+  --mode score \
+  --jobs 4 \
+  --tile-jobs 1 \
+  --mosaic-jobs 1
+
+# Individual stages are resumable and can be rerun independently.
+scripts/planet-geotiff.py download --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py prepare --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py plan --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py render --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py mosaic --work-dir /var/tmp/planet-geotiff
+```
+
+The default covers the full Web Mercator extent at 200 m (`200,376 x 200,376`
+pixels) and uses 8192 px interior tiles with a one-cell (200 m) halo. The
+global grid is 25x25 = 625 tiles. Each tile is rendered
+with the halo, cropped back to its interior with GDAL, and cached under
+`WORK_DIR/tiles/<mode>/<tile>/` with a `.complete` marker. Mosaics are written
+to `OUTPUT_DIR/<mode>/osm_<layer>.tif` (separate `score/` and `raw/` folders
+when `--mode both`). `--bbox` restricts any stage to a regional test extent,
+and `--skip-build --renderer PATH` uses an already built renderer binary.
+Mosaic overviews are generated with GDAL AVERAGE resampling; the 200 m base
+pixels are exact, while raw-mode global overviews are averaged rather than the
+renderer's per-tile clipped-SUM pages, so use `--mode score` for display and
+treat raw mode as the full-resolution count reference.
+
+The script uses the standard display settings by default:
+`--pipeline streaming --score --score-connectivity 8`, Byte output, no
+`--score-float`. `--mode raw` renders the unrounded count reference instead.
+The download is resumable via curl and is verified against
+`planet-latest.osm.pbf.md5` when that checksum URL is available. `prepare`
+uses `osmium add-locations-to-ways -i sparse_mmap_array,...` and deletes the
+temporary index after success.
+
+**Important current limitation:** the renderer still processes one snapped
+extent per process and rescans the entire PBF on every invocation. The script's
+`--tile-jobs` can run tile processes in parallel, but it multiplies PBF reads
+and temporary spool I/O. It is suitable for small extracts and for preparing
+regional tiles now, but a global run should wait for the single-pass tiled
+streaming renderer described below. The `all` stage prints a warning when the
+plan has more than 100 tiles.
+
+## Runtime expectations and parallelization
+
+Measured on the 16-core development host (200 m, full 224-layer catalog,
+Chicago extract ~100 MB PBF):
+
+- Full score render: ~68 s wall, ~640 MB peak RSS, ~2.9 MB output.
+- Single-layer score render: ~63 s wall, confirming that reading and
+  classifying the PBF twice (relations pass and geometry spool pass) dominates;
+  parallel per-layer rasterization/COG output takes only a few seconds here.
+- The documented Illinois 100 m streaming/in-memory baseline is ~2 min for
+  ~351 MB and 49.5 M nodes.
+
+Extrapolating the current two-pass scanner to the 96.3 GB planet PBF
+(roughly 200-275x the Illinois input) gives **~7-10 hours for one full
+read/classify/spool pass set** before per-layer rasterization and COG
+packaging, assuming the temporary spool fits on disk. That estimate is a
+lower bound on one process with no tiling; the current in-memory path cannot
+hold the planet node index, and a single global 200 m extent is not a safe
+sparse-raster workload. With the current per-tile invocation, a 25x25 = 625
+tile grid therefore implies roughly 625 full-PBF rescans (~hundreds of CPU
+days); parallelizing tiles across 16 cores only reduces wall time to weeks,
+while multiplying spool disk I/O. Do not launch the global tile run against
+the current per-tile renderer without first implementing the single-pass
+path.
+
+Speedups in priority order:
+
+1. **Single-pass tiled streaming renderer.** Read the `LocationsOnWays` PBF
+   once, classify features, and route matched geometries directly to per-tile
+   (or per-tile/per-layer) spool files with a one-cell halo, quantized to tile
+   pixel coordinates. Render tiles in parallel after the single read. This
+   removes the 625x rescan multiplier and the full-planet spool file.
+2. **Remove the extra full PBF pass and single-threaded decode bottleneck.**
+   The relation-collection pass currently decodes the whole file just to find
+   relation members; pre-extract relation metadata or parallelize PBF block
+   decoding across cores. In streaming mode, skip projecting/decoding work for
+   untagged nodes that are not relation members (the renderer now does the
+   projection skip), and filter out-of-extent ways/relations before spooling
+   (the renderer now does the bbox filter).
+3. **Avoid per-tile/per-layer `gdal_translate` subprocesses.** Write the final
+   tiled COG directly from the renderer's sparse writer and compress blocks in
+   parallel; cropping halos in raster coordinates also avoids a second GDAL
+   pass per layer per tile.
+4. **Make the mosaic streaming/tile-aware.** A global 200 m layer has
+   ~200,376^2 pixels and hundreds of thousands of 512 px tile entries. Building
+   each layer with a VRT + `gdal_translate -of COG` is workable for a few
+   layers but expensive for ~224 layers; write overviews tilewise or publish
+   regional tiles as separate Terracotta datasets. `--mosaic-jobs` only
+   parallelizes independent layers; each COG encode still reads its full
+   sparse source.
+5. **Use fast local storage and tune parallelism.** Point `--work-dir` and the
+   renderer's temporary directory at NVMe storage with room for the located
+   PBF (~100+ GB) plus the prepared file; use `sparse_mmap_array` for the node
+   index (never `dense_*` index types). Keep enough RAM for the largest sparse
+   tile (`tile-size` 8192 keeps per-layer tile rasters bounded; 16384 quadruples
+   that memory). Run a small regional smoke test with `--bbox` and one or two
+   tiles before committing to a planet run.
+
 ## Zoom/resolution notes
 
 Web Mercator pixel resolution is `156543.03 / 2^zoom` m/px, so a 100 m base
