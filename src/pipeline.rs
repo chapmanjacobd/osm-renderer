@@ -11,8 +11,9 @@ use crate::catalog::Catalog;
 use crate::geo::{extent_for, project, Extent};
 use crate::osm::{read_elements, MemberType, OsmHandler, RelationMember, TagPairs};
 use crate::raster::{
-    kernel_density, kernel_density_float, kernel_score, kernel_score_float, mark_line, mark_point,
-    mark_polygon, DownsampleMode, FeatureMarks, SparseRaster,
+    kernel_density, kernel_density_float, kernel_score, kernel_score_connectivity,
+    kernel_score_connectivity_float, kernel_score_float, mark_line, mark_point, mark_polygon,
+    DownsampleMode, FeatureMarks, SparseRaster,
 };
 use crate::tiff_writer::{write_cog_source, write_cog_source_float};
 
@@ -41,6 +42,7 @@ pub struct RenderOptions {
     pub score: bool,
     pub score_float: bool,
     pub score_sigma_m: Option<f64>,
+    pub score_connectivity: Option<crate::raster::ScoreConnectivity>,
 }
 
 #[derive(Debug, Default)]
@@ -574,7 +576,9 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
     if (options.density_sigma_m.is_some() || options.density_float) && !options.density {
         bail!("density options require density mode");
     }
-    if (options.score_sigma_m.is_some() || options.score_float) && !options.score {
+    if (options.score_sigma_m.is_some() || options.score_float || options.score_connectivity.is_some())
+        && !options.score
+    {
         bail!("score options require score mode");
     }
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
@@ -600,7 +604,15 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
             "Byte"
         };
         if options.score {
-            eprintln!("INFO: kernel score enabled (sigma {}m, {output})", score_sigma_m);
+            if let Some(connectivity) = options.score_connectivity {
+                eprintln!(
+                    "INFO: kernel score enabled (sigma {}m, {}-connected, {output})",
+                    score_sigma_m,
+                    connectivity.label()
+                );
+            } else {
+                eprintln!("INFO: kernel score enabled (sigma {}m, {output})", score_sigma_m);
+            }
         } else {
             eprintln!(
                 "INFO: kernel density enabled (sigma {}m, {output})",
@@ -734,7 +746,16 @@ fn render_in_work_dir(
                     write_cog_source_float(&source_path, &extent, density)?;
                     predictor = "PREDICTOR=3";
                 } else if options.score && options.score_float {
-                    let score = kernel_score_float(&raster, &extent, score_sigma_m);
+                    let score = if let Some(connectivity) = options.score_connectivity {
+                        kernel_score_connectivity_float(
+                            &raster,
+                            &extent,
+                            score_sigma_m,
+                            connectivity,
+                        )
+                    } else {
+                        kernel_score_float(&raster, &extent, score_sigma_m)
+                    };
                     if score.is_empty() {
                         eprintln!("WARNING: skipping empty layer {}", layer.name);
                         return Ok(None);
@@ -742,7 +763,20 @@ fn render_in_work_dir(
                     write_cog_source_float(&source_path, &extent, score)?;
                     predictor = "PREDICTOR=3";
                 } else {
-                    let (raster, downsample_mode) = if options.score {
+                    let (raster, downsample_mode) = if let Some(connectivity) =
+                        options.score_connectivity
+                        .filter(|_| options.score)
+                    {
+                        (
+                            kernel_score_connectivity(
+                                &raster,
+                                &extent,
+                                score_sigma_m,
+                                connectivity,
+                            ),
+                            DownsampleMode::Average,
+                        )
+                    } else if options.score {
                         (
                             kernel_score(&raster, &extent, score_sigma_m),
                             DownsampleMode::Average,

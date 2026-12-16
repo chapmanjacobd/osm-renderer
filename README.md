@@ -27,9 +27,11 @@ counts in restaurant units clamped at 255; `--density-float` writes fractional
 nonzero cell contributes `count * exp(-d² / (2σ²))` to every cell within the
 kernel cutoff, including other known cells. This is a score field rather than a
 count field, so nearby cells can boost each other. `--score-sigma-m` sets the
-bandwidth and `--score-float` selects `Float32` output. Density and score modes
-both keep `NoData=0` and average non-empty pixels in overviews; raw count
-output remains the default.
+bandwidth and `--score-float` selects `Float32` output. Use
+`--score-connectivity 4|8|16` to restrict the kernel to cardinal, Moore, or
+4+diagonal+knight neighbors instead of the full Gaussian support. Density and
+score modes both keep `NoData=0` and average non-empty pixels in overviews;
+raw count output remains the default.
 Feature geometries are spooled by matching layer while the extract is read
 once, then layers are rasterized in parallel into sparse 512 px blocks.
 Overview pages use clipped SUM sampling and are written directly as a tiled

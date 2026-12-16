@@ -13,6 +13,26 @@ pub enum DownsampleMode {
     Average,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ScoreConnectivity {
+    #[value(name = "4")]
+    Four,
+    #[value(name = "8")]
+    Eight,
+    #[value(name = "16")]
+    Sixteen,
+}
+
+impl ScoreConnectivity {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Four => "4",
+            Self::Eight => "8",
+            Self::Sixteen => "16",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SparseRaster {
     pub width: u32,
@@ -178,6 +198,27 @@ impl SparseFloatRaster {
             .or_insert_with(|| vec![0.0f32; TILE_PIXELS]);
         let index = (y as usize % BLOCK_SIZE) * BLOCK_SIZE + (x as usize % BLOCK_SIZE);
         tile[index] = value;
+    }
+
+    pub fn add(&mut self, x: i64, y: i64, value: f32) {
+        if !value.is_finite()
+            || value == 0.0
+            || x < 0
+            || y < 0
+            || x >= i64::from(self.width)
+            || y >= i64::from(self.height)
+        {
+            return;
+        }
+        let x = x as u32;
+        let y = y as u32;
+        let key = (x / BLOCK_SIZE as u32, y / BLOCK_SIZE as u32);
+        let tile = self
+            .tiles
+            .entry(key)
+            .or_insert_with(|| vec![0.0f32; TILE_PIXELS]);
+        let index = (y as usize % BLOCK_SIZE) * BLOCK_SIZE + (x as usize % BLOCK_SIZE);
+        tile[index] += value;
     }
 
     pub fn downsample_average(&self) -> SparseFloatRaster {
@@ -432,6 +473,125 @@ pub fn kernel_score_float(
     sigma_m: f64,
 ) -> SparseFloatRaster {
     float_kernel(raster, extent, sigma_m, false)
+}
+
+fn score_connectivity_offsets(connectivity: ScoreConnectivity) -> Vec<(i32, i32)> {
+    let mut offsets = vec![(0, 0)];
+    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        offsets.push((dx, dy));
+    }
+    if matches!(connectivity, ScoreConnectivity::Eight | ScoreConnectivity::Sixteen) {
+        for (dx, dy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            offsets.push((dx, dy));
+        }
+    }
+    if matches!(connectivity, ScoreConnectivity::Sixteen) {
+        for (dx, dy) in [
+            (1, 2),
+            (1, -2),
+            (-1, 2),
+            (-1, -2),
+            (2, 1),
+            (2, -1),
+            (-2, 1),
+            (-2, -1),
+        ] {
+            offsets.push((dx, dy));
+        }
+    }
+    offsets
+}
+
+fn convolve_score_neighborhood(
+    raster: &SparseRaster,
+    extent: &Extent,
+    sigma_m: f64,
+    connectivity: ScoreConnectivity,
+) -> SparseFloatRaster {
+    let mut output = SparseFloatRaster::new(raster.width, raster.height);
+    if raster.is_empty() {
+        return output;
+    }
+    let sigma_px = sigma_m / extent.resolution;
+    let weighted_offsets: Vec<(i32, i32, f32)> = score_connectivity_offsets(connectivity)
+        .into_iter()
+        .map(|(dx, dy)| {
+            let distance_sq = f64::from(dx * dx + dy * dy);
+            let weight = (-distance_sq / (2.0 * sigma_px * sigma_px)).exp() as f32;
+            (dx, dy, weight)
+        })
+        .collect();
+    for (&(tx, ty), tile) in &raster.tiles {
+        let tile_x0 = i64::from(tx) * BLOCK_SIZE as i64;
+        let tile_y0 = i64::from(ty) * BLOCK_SIZE as i64;
+        for local_y in 0..BLOCK_SIZE {
+            let y = tile_y0 + local_y as i64;
+            if y >= i64::from(raster.height) {
+                break;
+            }
+            let row = &tile[local_y * BLOCK_SIZE..(local_y + 1) * BLOCK_SIZE];
+            for (local_x, &value) in row.iter().enumerate() {
+                if value == 0 {
+                    continue;
+                }
+                let x = tile_x0 + local_x as i64;
+                if x >= i64::from(raster.width) {
+                    break;
+                }
+                let value = f32::from(value);
+                for &(dx, dy, weight) in &weighted_offsets {
+                    output.add(x + i64::from(dx), y + i64::from(dy), value * weight);
+                }
+            }
+        }
+    }
+    output
+}
+
+fn quantize_float_raster(source: &SparseFloatRaster) -> SparseRaster {
+    let mut output = SparseRaster::new(source.width, source.height);
+    for (&(tx, ty), tile) in &source.tiles {
+        let tile_x0 = tx as i64 * BLOCK_SIZE as i64;
+        let tile_y0 = ty as i64 * BLOCK_SIZE as i64;
+        for local_y in 0..BLOCK_SIZE {
+            let y = tile_y0 + local_y as i64;
+            if y >= i64::from(source.height) {
+                break;
+            }
+            let row = &tile[local_y * BLOCK_SIZE..(local_y + 1) * BLOCK_SIZE];
+            for (local_x, &value) in row.iter().enumerate() {
+                let quantized = value.round();
+                if quantized < 1.0 {
+                    continue;
+                }
+                let x = tile_x0 + local_x as i64;
+                if x >= i64::from(source.width) {
+                    break;
+                }
+                output.set(x, y, quantized.min(f32::from(MAX_PIXEL_VALUE)) as u8);
+            }
+        }
+    }
+    output
+}
+
+pub fn kernel_score_connectivity(
+    raster: &SparseRaster,
+    extent: &Extent,
+    sigma_m: f64,
+    connectivity: ScoreConnectivity,
+) -> SparseRaster {
+    let values = convolve_score_neighborhood(raster, extent, sigma_m, connectivity);
+    quantize_float_raster(&values)
+}
+
+pub fn kernel_score_connectivity_float(
+    raster: &SparseRaster,
+    extent: &Extent,
+    sigma_m: f64,
+    connectivity: ScoreConnectivity,
+) -> SparseFloatRaster {
+    convolve_score_neighborhood(raster, extent, sigma_m, connectivity)
 }
 
 fn pixel_to_world(extent: &Extent, x: f64, y: f64) -> (f64, f64) {
@@ -872,6 +1032,34 @@ mod tests {
         assert_eq!(pixel(&quantized, 6, 5), 1);
         assert_eq!(pixel(&quantized, 5, 6), 1);
         assert_eq!(pixel(&quantized, 6, 6), 0);
+    }
+
+    #[test]
+    fn kernel_score_connectivity_limits_neighbor_shape() {
+        let mut raster = SparseRaster::new(11, 11);
+        raster.burn(5, 5);
+
+        let eight = kernel_score_connectivity_float(
+            &raster,
+            &density_extent(11, 11),
+            1.0,
+            ScoreConnectivity::Eight,
+        );
+        assert!((float_pixel(&eight, 5, 5) - 1.0).abs() < 1e-6);
+        assert!((float_pixel(&eight, 6, 5) - 0.606_530_66).abs() < 1e-5);
+        assert!((float_pixel(&eight, 6, 6) - 0.367_879_44).abs() < 1e-5);
+        assert_eq!(float_pixel(&eight, 7, 5), 0.0);
+        assert_eq!(float_pixel(&eight, 7, 6), 0.0);
+
+        let sixteen = kernel_score_connectivity_float(
+            &raster,
+            &density_extent(11, 11),
+            1.0,
+            ScoreConnectivity::Sixteen,
+        );
+        assert!((float_pixel(&sixteen, 7, 6) - 0.082_084_999).abs() < 1e-5);
+        assert!((float_pixel(&sixteen, 6, 7) - 0.082_084_999).abs() < 1e-5);
+        assert_eq!(float_pixel(&sixteen, 7, 5), 0.0);
     }
 
     #[test]

@@ -395,6 +395,37 @@ fn score_float_mode_keeps_source_score_and_halo() {
 }
 
 #[test]
+fn score_connectivity_mode_uses_connected_neighbors() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let score_dir = temp.path().join("score8");
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("1")
+        .arg("--layers")
+        .arg("osm_cafes")
+        .arg("--score")
+        .arg("--score-float")
+        .arg("--score-connectivity")
+        .arg("8")
+        .arg(&osm)
+        .arg(&score_dir)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let score = score_dir.join("osm_cafes.tif");
+    assert!((band_value_f64(&score, "-87.650", "41.880") - 1.0).abs() < 1e-4);
+}
+
+#[test]
 fn density_sigma_requires_density_mode() {
     let temp = TempDir::new().unwrap();
     let osm = tiny_osm(temp.path());

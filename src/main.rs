@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use osm_renderer::geo::parse_bbox;
 use osm_renderer::pipeline::{run, PipelineMode, RenderOptions};
+use osm_renderer::raster::ScoreConnectivity;
 
 #[derive(Debug, Parser)]
 #[command(about = "Render high-detail OSM count COGs for geotiff_server/Terracotta")]
@@ -51,6 +52,9 @@ struct Args {
     /// Gaussian sigma in metres for --score (default: resolution)
     #[arg(long)]
     score_sigma_m: Option<f64>,
+    /// Restrict --score to 4-, 8-, or 16-connected neighbor cells
+    #[arg(long, value_enum)]
+    score_connectivity: Option<ScoreConnectivity>,
     /// Increase logging verbosity (repeat for subprocess output)
     #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count)]
     verbose: u8,
@@ -84,7 +88,9 @@ fn main() -> ExitCode {
         eprintln!("ERROR: density options require --density");
         return ExitCode::from(2);
     }
-    if (args.score_sigma_m.is_some() || args.score_float) && !args.score {
+    if (args.score_sigma_m.is_some() || args.score_float || args.score_connectivity.is_some())
+        && !args.score
+    {
         eprintln!("ERROR: score options require --score");
         return ExitCode::from(2);
     }
@@ -117,6 +123,7 @@ fn main() -> ExitCode {
         score: args.score,
         score_float: args.score_float,
         score_sigma_m: args.score_sigma_m,
+        score_connectivity: args.score_connectivity,
     };
     match run(&options) {
         Ok(_) => ExitCode::SUCCESS,
