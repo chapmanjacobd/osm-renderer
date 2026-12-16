@@ -9,7 +9,7 @@ use tiff::encoder::{TiffEncoder, TiffKindBig};
 use tiff::tags::Tag;
 
 use crate::geo::Extent;
-use crate::raster::{SparseRaster, BLOCK_SIZE};
+use crate::raster::{DownsampleMode, SparseRaster, BLOCK_SIZE};
 
 fn geokeys() -> Vec<u16> {
     vec![
@@ -89,7 +89,12 @@ fn write_page<W: Write + std::io::Seek>(
     Ok(())
 }
 
-pub fn write_cog_source(path: &Path, extent: &Extent, base: SparseRaster) -> Result<()> {
+pub fn write_cog_source(
+    path: &Path,
+    extent: &Extent,
+    base: SparseRaster,
+    mode: DownsampleMode,
+) -> Result<()> {
     let file = File::create(path).with_context(|| format!("create {}", path.display()))?;
     let writer = BufWriter::new(file);
     let mut tiff = TiffEncoder::new_big(writer)?;
@@ -101,7 +106,10 @@ pub fn write_cog_source(path: &Path, extent: &Extent, base: SparseRaster) -> Res
         if current.width <= 1 && current.height <= 1 {
             break;
         }
-        let next = current.downsample();
+        let next = match mode {
+            DownsampleMode::Sum => current.downsample(),
+            DownsampleMode::Average => current.downsample_average(),
+        };
         if next.width == current.width && next.height == current.height {
             break;
         }

@@ -11,7 +11,8 @@ use crate::catalog::Catalog;
 use crate::geo::{extent_for, project, Extent};
 use crate::osm::{read_elements, MemberType, OsmHandler, RelationMember, TagPairs};
 use crate::raster::{
-    mark_line, mark_point, mark_polygon, FeatureMarks, SparseRaster,
+    kernel_density, mark_line, mark_point, mark_polygon, DownsampleMode, FeatureMarks,
+    SparseRaster,
 };
 use crate::tiff_writer::write_cog_source;
 
@@ -34,6 +35,8 @@ pub struct RenderOptions {
     pub keep_work: bool,
     pub verbose: u8,
     pub pipeline: PipelineMode,
+    pub density: bool,
+    pub density_sigma_m: Option<f64>,
 }
 
 #[derive(Debug, Default)]
@@ -561,12 +564,25 @@ fn select_layers(catalog: &Catalog, value: Option<&str>) -> Result<Vec<usize>> {
 }
 
 pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
+    if options.density_sigma_m.is_some() && !options.density {
+        bail!("density sigma requires density mode");
+    }
+    let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
+    if density_sigma_m <= 0.0 || !density_sigma_m.is_finite() {
+        bail!("density sigma must be positive");
+    }
     let catalog = Catalog::load_embedded()?;
     let selected_layers = select_layers(&catalog, options.layers.as_deref())?;
     if !options.osm_input.is_file() {
         bail!("OSM input does not exist: {}", options.osm_input.display());
     }
     let extent = extent_for(options.bbox, options.resolution)?;
+    if options.density {
+        eprintln!(
+            "INFO: kernel density enabled (sigma {}m)",
+            density_sigma_m
+        );
+    }
     fs::create_dir_all(&options.output_dir)
         .with_context(|| format!("create {}", options.output_dir.display()))?;
     if let Some(work_dir) = &options.work_dir {
@@ -612,6 +628,7 @@ fn render_in_work_dir(
     extent: Extent,
     work_dir: &Path,
 ) -> Result<RenderSummary> {
+    let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
     let spool_dir = work_dir.join("spool");
     fs::create_dir_all(&spool_dir)?;
     let mut selected = vec![false; catalog.layers.len()];
@@ -680,8 +697,20 @@ fn render_in_work_dir(
                     eprintln!("WARNING: skipping empty layer {}", layer.name);
                     return Ok(None);
                 }
+                let (raster, downsample_mode) = if options.density {
+                    (
+                        kernel_density(&raster, &extent, density_sigma_m),
+                        DownsampleMode::Average,
+                    )
+                } else {
+                    (raster, DownsampleMode::Sum)
+                };
+                if raster.is_empty() {
+                    eprintln!("WARNING: skipping empty layer {}", layer.name);
+                    return Ok(None);
+                }
                 let source_path = work_dir.join(format!("{}.multi.tif", layer.name));
-                write_cog_source(&source_path, &extent, raster)?;
+                write_cog_source(&source_path, &extent, raster, downsample_mode)?;
                 let cog_temp = work_dir.join(format!("{}.cog.tif", layer.name));
                 let target_path = options.output_dir.join(format!("{}.tif", layer.name));
                 let output = Command::new("gdal_translate")

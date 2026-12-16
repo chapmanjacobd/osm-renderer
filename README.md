@@ -16,6 +16,13 @@ The CLI supports the same arguments as `scripts/render-geotiff-cogs.py`.
 `--pipeline in-memory` is the original all-nodes-in-memory path (default).
 `--pipeline streaming` skips the node index by reading a PBF prepared with
 `osmium add-locations-to-ways`; see [docs/planet-rendering.md](../../docs/planet-rendering.md).
+
+`--density` renders Gaussian-smoothed kernel density instead of raw counts.
+The bandwidth defaults to the output resolution and can be overridden with
+`--density-sigma-m <METRES>`. Smoothed counts are scaled by 16 into `Byte`
+values clamped at 255 (`NoData=0`), and overviews average non-empty pixels so
+density stays comparable across zoom levels. Raw count output remains the
+default.
 Feature geometries are spooled by matching layer while the extract is read
 once, then layers are rasterized in parallel into sparse 512 px blocks.
 Overview pages use clipped SUM sampling and are written directly as a tiled

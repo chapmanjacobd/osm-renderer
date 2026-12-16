@@ -5,6 +5,14 @@ use crate::geo::Extent;
 pub const BLOCK_SIZE: usize = 512;
 pub const MAX_PIXEL_VALUE: u8 = 255;
 pub const TILE_PIXELS: usize = BLOCK_SIZE * BLOCK_SIZE;
+pub const DENSITY_BYTE_SCALE: f32 = 16.0;
+const DENSITY_TRUNCATE_SIGMAS: f64 = 4.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownsampleMode {
+    Sum,
+    Average,
+}
 
 #[derive(Debug, Clone)]
 pub struct SparseRaster {
@@ -44,17 +52,42 @@ impl SparseRaster {
         }
     }
 
+    pub fn set(&mut self, x: i64, y: i64, value: u8) {
+        if value == 0
+            || x < 0
+            || y < 0
+            || x >= i64::from(self.width)
+            || y >= i64::from(self.height)
+        {
+            return;
+        }
+        let x = x as u32;
+        let y = y as u32;
+        let key = (x / BLOCK_SIZE as u32, y / BLOCK_SIZE as u32);
+        let tile = self
+            .tiles
+            .entry(key)
+            .or_insert_with(|| vec![0u8; TILE_PIXELS]);
+        let index = (y as usize % BLOCK_SIZE) * BLOCK_SIZE + (x as usize % BLOCK_SIZE);
+        tile[index] = value;
+    }
+
     pub fn downsample(&self) -> SparseRaster {
+        self.downsample_with(DownsampleMode::Sum)
+    }
+
+    pub fn downsample_average(&self) -> SparseRaster {
+        self.downsample_with(DownsampleMode::Average)
+    }
+
+    fn downsample_with(&self, mode: DownsampleMode) -> SparseRaster {
         let next_width = self.width.div_ceil(2);
         let next_height = self.height.div_ceil(2);
         let mut next = SparseRaster::new(next_width, next_height);
-        let mut keys: Vec<(u32, u32)> = self.tiles.keys().copied().collect();
-        keys.sort_unstable();
-        for (tx, ty) in keys {
-            let tile = &self.tiles[&(tx, ty)];
+        let mut accumulators: HashMap<(u32, u32), (Vec<u16>, Vec<u8>)> = HashMap::new();
+        for (&(tx, ty), tile) in &self.tiles {
             let tile_x0 = tx as usize * BLOCK_SIZE;
             let tile_y0 = ty as usize * BLOCK_SIZE;
-            let mut next_tiles: HashMap<(u32, u32), Vec<u8>> = HashMap::new();
             for local_y in 0..BLOCK_SIZE {
                 let y = tile_y0 + local_y;
                 if y >= self.height as usize {
@@ -75,27 +108,174 @@ impl SparseRaster {
                     let nx = x / 2;
                     let next_tx = (nx / BLOCK_SIZE) as u32;
                     let next_local_x = nx % BLOCK_SIZE;
-                    let output = next_tiles
+                    let (sums, counts) = accumulators
                         .entry((next_tx, next_ty))
-                        .or_insert_with(|| vec![0u8; TILE_PIXELS]);
+                        .or_insert_with(|| {
+                            (vec![0u16; TILE_PIXELS], vec![0u8; TILE_PIXELS])
+                        });
                     let index = next_local_y * BLOCK_SIZE + next_local_x;
-                    let sum = u16::from(output[index]) + u16::from(value);
-                    output[index] = sum.min(u16::from(MAX_PIXEL_VALUE)) as u8;
-                }
-            }
-            for (key, data) in next_tiles {
-                let target = next
-                    .tiles
-                    .entry(key)
-                    .or_insert_with(|| vec![0u8; TILE_PIXELS]);
-                for (dst, src) in target.iter_mut().zip(data.iter()) {
-                    let sum = u16::from(*dst) + u16::from(*src);
-                    *dst = sum.min(u16::from(MAX_PIXEL_VALUE)) as u8;
+                    sums[index] += u16::from(value);
+                    counts[index] += 1;
                 }
             }
         }
+        for (key, (sums, counts)) in accumulators {
+            let mut data = vec![0u8; TILE_PIXELS];
+            for index in 0..TILE_PIXELS {
+                let count = counts[index];
+                if count == 0 {
+                    continue;
+                }
+                let value = match mode {
+                    DownsampleMode::Sum => u32::from(sums[index]),
+                    DownsampleMode::Average => {
+                        (u32::from(sums[index]) + u32::from(count) / 2) / u32::from(count)
+                    }
+                };
+                data[index] = value.min(u32::from(MAX_PIXEL_VALUE)) as u8;
+            }
+            next.tiles.insert(key, data);
+        }
         next
     }
+}
+
+fn nonzero_bounds(raster: &SparseRaster) -> Option<(i64, i64, i64, i64)> {
+    if raster.is_empty() {
+        return None;
+    }
+    let mut min_x = i64::MAX;
+    let mut min_y = i64::MAX;
+    let mut max_x = i64::MIN;
+    let mut max_y = i64::MIN;
+    for (&(tx, ty), tile) in &raster.tiles {
+        let tile_x0 = i64::from(tx) * BLOCK_SIZE as i64;
+        let tile_y0 = i64::from(ty) * BLOCK_SIZE as i64;
+        for local_y in 0..BLOCK_SIZE {
+            let y = tile_y0 + local_y as i64;
+            if y >= i64::from(raster.height) {
+                break;
+            }
+            let row = &tile[local_y * BLOCK_SIZE..(local_y + 1) * BLOCK_SIZE];
+            for (local_x, &value) in row.iter().enumerate() {
+                if value == 0 {
+                    continue;
+                }
+                let x = tile_x0 + local_x as i64;
+                if x >= i64::from(raster.width) {
+                    break;
+                }
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    (min_x <= max_x && min_y <= max_y).then_some((min_x, min_y, max_x, max_y))
+}
+
+fn gaussian_kernel(sigma_px: f64, radius: usize) -> Vec<f32> {
+    let mut raw = Vec::with_capacity(radius * 2 + 1);
+    let mut sum = 0.0f64;
+    for offset in -(radius as isize)..=(radius as isize) {
+        let distance = offset as f64;
+        let value = (-(distance * distance) / (2.0 * sigma_px * sigma_px)).exp();
+        raw.push(value);
+        sum += value;
+    }
+    let factor = 1.0 / sum;
+    raw.into_iter().map(|value| (value * factor) as f32).collect()
+}
+
+pub fn kernel_density(raster: &SparseRaster, extent: &Extent, sigma_m: f64) -> SparseRaster {
+    let mut output = SparseRaster::new(raster.width, raster.height);
+    let Some((min_x, min_y, max_x, max_y)) = nonzero_bounds(raster) else {
+        return output;
+    };
+    let sigma_px = sigma_m / extent.resolution;
+    let radius = (sigma_px * DENSITY_TRUNCATE_SIGMAS).ceil() as i64;
+    let kernel = gaussian_kernel(sigma_px, radius as usize);
+    let x0 = (min_x - radius).max(0) as u32;
+    let y0 = (min_y - radius).max(0) as u32;
+    let x1 = (max_x + radius)
+        .min(i64::from(raster.width) - 1) as u32;
+    let y1 = (max_y + radius)
+        .min(i64::from(raster.height) - 1) as u32;
+    let width = (x1 - x0 + 1) as usize;
+    let height = (y1 - y0 + 1) as usize;
+
+    // Horizontal pass: scatter each nonzero count pixel through the 1D kernel.
+    let mut horizontal = vec![0.0f32; width * height];
+    let mut row_counts = vec![0u8; width];
+    for y in min_y..=max_y {
+        row_counts.fill(0);
+        let ty = (y / BLOCK_SIZE as i64) as u32;
+        let local_y = (y % BLOCK_SIZE as i64) as usize;
+        let first_tx = x0 / BLOCK_SIZE as u32;
+        let last_tx = x1 / BLOCK_SIZE as u32;
+        for tx in first_tx..=last_tx {
+            let Some(tile) = raster.tiles.get(&(tx, ty)) else {
+                continue;
+            };
+            let tile_x0 = i64::from(tx) * BLOCK_SIZE as i64;
+            let start_x = i64::from(x0).max(tile_x0);
+            let end_x = i64::from(x1).min(tile_x0 + BLOCK_SIZE as i64 - 1);
+            if start_x > end_x {
+                continue;
+            }
+            let src_start = (start_x - tile_x0) as usize;
+            let dst_start = (start_x - i64::from(x0)) as usize;
+            let len = (end_x - start_x + 1) as usize;
+            let src_row = &tile
+                [local_y * BLOCK_SIZE + src_start..local_y * BLOCK_SIZE + src_start + len];
+            row_counts[dst_start..dst_start + len].copy_from_slice(src_row);
+        }
+        let output_row = &mut horizontal
+            [(y - i64::from(y0)) as usize * width..(y - i64::from(y0) + 1) as usize * width];
+        for (index, &value) in row_counts.iter().enumerate() {
+            if value == 0 {
+                continue;
+            }
+            let value = f32::from(value);
+            for (kernel_index, &weight) in kernel.iter().enumerate() {
+                let target = index as isize + kernel_index as isize - radius as isize;
+                if target >= 0 && (target as usize) < width {
+                    output_row[target as usize] += value * weight;
+                }
+            }
+        }
+    }
+
+    // Vertical pass: convolve the dense temporary rows and quantize to Byte.
+    let mut column = vec![0.0f32; height];
+    for x in 0..width {
+        column.fill(0.0);
+        for y in 0..height {
+            let value = horizontal[y * width + x];
+            if value == 0.0 {
+                continue;
+            }
+            for (kernel_index, &weight) in kernel.iter().enumerate() {
+                let target = y as isize + kernel_index as isize - radius as isize;
+                if target >= 0 && (target as usize) < height {
+                    column[target as usize] += value * weight;
+                }
+            }
+        }
+        for (y, &value) in column.iter().enumerate() {
+            let quantized = (value * DENSITY_BYTE_SCALE).round();
+            if quantized >= 1.0 {
+                let byte = quantized.min(f32::from(MAX_PIXEL_VALUE)) as u8;
+                output.set(
+                    i64::from(x0) + x as i64,
+                    i64::from(y0) + y as i64,
+                    byte,
+                );
+            }
+        }
+    }
+    output
 }
 
 fn pixel_to_world(extent: &Extent, x: f64, y: f64) -> (f64, f64) {
@@ -453,5 +633,71 @@ mod tests {
         assert_eq!(next.width, 2);
         assert_eq!(next.height, 2);
         assert_eq!(next.tiles[&(0, 0)][0], 255);
+    }
+
+    fn pixel(raster: &SparseRaster, x: u32, y: u32) -> u8 {
+        let tx = x / BLOCK_SIZE as u32;
+        let ty = y / BLOCK_SIZE as u32;
+        raster
+            .tiles
+            .get(&(tx, ty))
+            .map_or(0, |tile| {
+                tile[(y as usize % BLOCK_SIZE) * BLOCK_SIZE + x as usize % BLOCK_SIZE]
+            })
+    }
+
+    fn density_extent(width: u32, height: u32) -> Extent {
+        Extent {
+            min_x: 0.0,
+            min_y: 0.0,
+            max_x: f64::from(width),
+            max_y: f64::from(height),
+            resolution: 1.0,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn kernel_density_spreads_single_pixel_with_normalized_gaussian() {
+        let mut raster = SparseRaster::new(9, 9);
+        raster.burn(4, 4);
+
+        let density = kernel_density(&raster, &density_extent(9, 9), 1.0);
+
+        assert_eq!(pixel(&density, 4, 4), 3);
+        assert_eq!(pixel(&density, 5, 4), 2);
+        assert_eq!(pixel(&density, 4, 5), 2);
+        assert_eq!(pixel(&density, 5, 5), 1);
+        assert_eq!(pixel(&density, 6, 4), 0);
+    }
+
+    #[test]
+    fn kernel_density_clamps_at_255() {
+        let mut raster = SparseRaster::new(5, 5);
+        for y in 1..4 {
+            for x in 1..4 {
+                raster.set(x, y, 255);
+            }
+        }
+
+        let density = kernel_density(&raster, &density_extent(5, 5), 1.0);
+
+        assert_eq!(pixel(&density, 2, 2), 255);
+    }
+
+    #[test]
+    fn downsampling_average_ignores_empty_pixels_and_rounds() {
+        let mut raster = SparseRaster::new(4, 4);
+        raster.set(0, 0, 1);
+        raster.set(1, 0, 2);
+        raster.set(2, 1, 100);
+
+        let average = raster.downsample_average();
+        assert_eq!(pixel(&average, 0, 0), 2);
+        assert_eq!(pixel(&average, 1, 0), 100);
+
+        let summed = raster.downsample();
+        assert_eq!(pixel(&summed, 0, 0), 3);
     }
 }

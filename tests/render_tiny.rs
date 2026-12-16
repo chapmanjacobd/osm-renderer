@@ -282,6 +282,79 @@ fn specific_layers_exclude_ambiguous_buildings_and_shops() {
 }
 
 #[test]
+fn density_mode_smooths_counts_into_byte_cog() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let raw_dir = temp.path().join("raw");
+    let result = run_renderer(&osm, &raw_dir, Some("osm_cafes"));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let density_dir = temp.path().join("density");
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("1")
+        .arg("--layers")
+        .arg("osm_cafes")
+        .arg("--density")
+        .arg(&osm)
+        .arg(&density_dir)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let raw = raw_dir.join("osm_cafes.tif");
+    let density = density_dir.join("osm_cafes.tif");
+    assert_eq!(band_value(&raw, "-87.650", "41.880"), 1);
+    assert!(band_value(&density, "-87.650", "41.880") > 1);
+
+    let info = Command::new("gdalinfo")
+        .arg("-json")
+        .arg(&density)
+        .output()
+        .unwrap();
+    assert!(info.status.success());
+    let info_json: serde_json::Value =
+        serde_json::from_slice(&info.stdout).expect("parse gdalinfo json");
+    assert_eq!(info_json["metadata"]["IMAGE_STRUCTURE"]["LAYOUT"], "COG");
+    assert_eq!(info_json["bands"][0]["type"], "Byte");
+    assert_eq!(info_json["bands"][0]["noDataValue"], 0);
+    assert!(info_json["bands"][0]["overviews"]
+        .as_array()
+        .is_some_and(|overviews| !overviews.is_empty()));
+}
+
+#[test]
+fn density_sigma_requires_density_mode() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--density-sigma-m")
+        .arg("40")
+        .arg(&osm)
+        .arg(temp.path().join("out"))
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("requires --density"));
+}
+
+#[test]
 fn skips_empty_layers_and_rejects_unknown_layers() {
     let temp = TempDir::new().unwrap();
     let osm = tiny_osm(temp.path());
