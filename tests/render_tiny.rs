@@ -144,6 +144,54 @@ fn streaming_pipeline_rejects_ways_without_locations() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("LocationsOnWays"));
 }
 
+
+const OPTION_TEST_OSM: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="test">
+  <node id="1" lat="41.880" lon="-87.650"><tag k="amenity" v="cafe"/></node>
+  <node id="2" lat="41.882" lon="-87.640"/>
+  <node id="3" lat="41.882" lon="-87.638"/>
+  <node id="4" lat="41.884" lon="-87.640"/>
+  <way id="10">
+    <nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="2"/>
+    <tag k="building" v="house"/>
+  </way>
+  <node id="5" lat="41.860" lon="-87.680"/>
+  <node id="6" lat="41.860" lon="-87.6797"/>
+  <node id="7" lat="41.8602" lon="-87.6797"/>
+  <node id="8" lat="41.8602" lon="-87.680"/>
+  <way id="11">
+    <nd ref="5"/><nd ref="6"/><nd ref="7"/><nd ref="8"/><nd ref="5"/>
+    <tag k="building" v="house"/>
+  </way>
+  <node id="9" lat="41.840" lon="-87.680"/>
+  <node id="10" lat="41.840" lon="-87.676"/>
+  <node id="11" lat="41.844" lon="-87.676"/>
+  <node id="12" lat="41.844" lon="-87.680"/>
+  <way id="12">
+    <nd ref="9"/><nd ref="10"/><nd ref="11"/><nd ref="12"/><nd ref="9"/>
+    <tag k="building" v="house"/>
+  </way>
+  <node id="13" lat="41.820" lon="-87.660"/>
+  <node id="14" lat="41.820" lon="-87.659"/>
+  <way id="13">
+    <nd ref="13"/><nd ref="14"/>
+    <tag k="railway" v="rail"/>
+  </way>
+  <node id="15" lat="41.810" lon="-87.660"/>
+  <node id="16" lat="41.810" lon="-87.640"/>
+  <way id="14">
+    <nd ref="15"/><nd ref="16"/>
+    <tag k="railway" v="rail"/>
+  </way>
+</osm>
+"#;
+
+fn option_osm(dir: &Path) -> PathBuf {
+    let path = dir.join("options.osm");
+    fs::write(&path, OPTION_TEST_OSM).unwrap();
+    path
+}
+
 fn tiny_osm(dir: &Path) -> PathBuf {
     let path = dir.join("tiny.osm");
     fs::write(&path, TINY_OSM).unwrap();
@@ -151,6 +199,15 @@ fn tiny_osm(dir: &Path) -> PathBuf {
 }
 
 fn run_renderer(osm: &Path, output_dir: &Path, layers: Option<&str>) -> Output {
+    run_renderer_with_args(osm, output_dir, layers, &[])
+}
+
+fn run_renderer_with_args(
+    osm: &Path,
+    output_dir: &Path,
+    layers: Option<&str>,
+    extra: &[&str],
+) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_osm-renderer"));
     command
         .arg("--bbox")
@@ -158,12 +215,12 @@ fn run_renderer(osm: &Path, output_dir: &Path, layers: Option<&str>) -> Output {
         .arg("--resolution")
         .arg("20")
         .arg("--jobs")
-        .arg("1")
-        .arg(osm)
-        .arg(output_dir);
+        .arg("1");
     if let Some(layers) = layers {
         command.arg("--layers").arg(layers);
     }
+    command.args(extra);
+    command.arg(osm).arg(output_dir);
     command.output().unwrap()
 }
 
@@ -294,4 +351,115 @@ fn skips_empty_layers_and_rejects_unknown_layers() {
     let unknown = run_renderer(&osm, &temp.path().join("unknown"), Some("no_such_layer"));
     assert_eq!(unknown.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("unknown layer"));
+}
+
+#[test]
+fn bbox_prerender_replaces_geometry_with_full_bounding_box() {
+    let temp = TempDir::new().unwrap();
+    let osm = option_osm(temp.path());
+    let exact_dir = temp.path().join("exact");
+    let exact = run_renderer(&osm, &exact_dir, Some("osm_residential"));
+    assert!(
+        exact.status.success(),
+        "{}",
+        String::from_utf8_lossy(&exact.stderr)
+    );
+    let exact_path = exact_dir.join("osm_residential.tif");
+    assert_eq!(band_value(&exact_path, "-87.63933", "41.88267"), 1);
+    assert_eq!(band_value(&exact_path, "-87.63848", "41.88364"), 0);
+
+    let bbox_dir = temp.path().join("bbox");
+    let bbox = run_renderer_with_args(
+        &osm,
+        &bbox_dir,
+        Some("osm_residential"),
+        &["--pre-render", "bbox"],
+    );
+    assert!(
+        bbox.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bbox.stderr)
+    );
+    let bbox_path = bbox_dir.join("osm_residential.tif");
+    assert_eq!(band_value(&bbox_path, "-87.63933", "41.88267"), 1);
+    assert_eq!(band_value(&bbox_path, "-87.63848", "41.88364"), 1);
+}
+
+#[test]
+fn filters_out_features_above_area_and_length_thresholds() {
+    let temp = TempDir::new().unwrap();
+    let osm = option_osm(temp.path());
+    let output_dir = temp.path().join("filtered");
+    let result = run_renderer_with_args(
+        &osm,
+        &output_dir,
+        Some("osm_residential,osm_trains"),
+        &[
+            "--max-area-m2",
+            "10000",
+            "--max-length-m",
+            "500",
+        ],
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let residential = output_dir.join("osm_residential.tif");
+    assert_eq!(band_value(&residential, "-87.67985", "41.8601"), 1);
+    assert_eq!(band_value(&residential, "-87.678", "41.842"), 0);
+    let trains = output_dir.join("osm_trains.tif");
+    assert_eq!(band_value(&trains, "-87.6595", "41.820"), 1);
+    assert_eq!(band_value(&trains, "-87.650", "41.810"), 0);
+}
+
+#[test]
+fn buffers_feature_footprints_in_metres_or_pixels() {
+    let temp = TempDir::new().unwrap();
+    let osm = option_osm(temp.path());
+    let plain_dir = temp.path().join("plain");
+    let plain = run_renderer(&osm, &plain_dir, Some("osm_cafes"));
+    assert!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    assert_eq!(
+        band_value(&plain_dir.join("osm_cafes.tif"), "-87.6504", "41.880"),
+        0
+    );
+
+    let metres_dir = temp.path().join("buffer-metres");
+    let metres = run_renderer_with_args(
+        &osm,
+        &metres_dir,
+        Some("osm_cafes"),
+        &["--buffer-m", "25"],
+    );
+    assert!(
+        metres.status.success(),
+        "{}",
+        String::from_utf8_lossy(&metres.stderr)
+    );
+    let metres_path = metres_dir.join("osm_cafes.tif");
+    assert_eq!(band_value(&metres_path, "-87.6504", "41.880"), 1);
+    assert_eq!(band_value(&metres_path, "-87.660", "41.880"), 0);
+
+    let pixels_dir = temp.path().join("buffer-pixels");
+    let pixels = run_renderer_with_args(
+        &osm,
+        &pixels_dir,
+        Some("osm_cafes"),
+        &["--buffer-pixels", "2"],
+    );
+    assert!(
+        pixels.status.success(),
+        "{}",
+        String::from_utf8_lossy(&pixels.stderr)
+    );
+    assert_eq!(
+        band_value(&pixels_dir.join("osm_cafes.tif"), "-87.6504", "41.880"),
+        1
+    );
 }

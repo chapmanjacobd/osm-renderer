@@ -126,6 +126,38 @@ impl FeatureMarks {
             .push(((y as u64) << 32) | (x as u64 & 0xffff_ffff));
     }
 
+    pub fn expand(&mut self, extent: &Extent, radius_pixels: u32) {
+        if radius_pixels == 0 || self.pixels.is_empty() {
+            return;
+        }
+        let radius = i64::from(radius_pixels);
+        let mut offsets = Vec::new();
+        for dy in -radius..=radius {
+            for dx in -radius..=radius {
+                if dx * dx + dy * dy <= radius * radius {
+                    offsets.push((dx, dy));
+                }
+            }
+        }
+        let mut expanded = Vec::with_capacity(self.pixels.len() * offsets.len());
+        for code in &self.pixels {
+            let x = (code & 0xffff_ffff) as i64;
+            let y = (code >> 32) as i64;
+            for &(dx, dy) in &offsets {
+                let nx = x + dx;
+                let ny = y + dy;
+                if nx >= 0
+                    && ny >= 0
+                    && nx < i64::from(extent.width)
+                    && ny < i64::from(extent.height)
+                {
+                    expanded.push(((ny as u64) << 32) | (nx as u64 & 0xffff_ffff));
+                }
+            }
+        }
+        self.pixels = expanded;
+    }
+
     pub fn burn_into(&mut self, raster: &mut SparseRaster) {
         self.pixels.sort_unstable();
         self.pixels.dedup();
