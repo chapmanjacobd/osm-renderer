@@ -11,10 +11,10 @@ use crate::catalog::Catalog;
 use crate::geo::{extent_for, project, Extent};
 use crate::osm::{read_elements, MemberType, OsmHandler, RelationMember, TagPairs};
 use crate::raster::{
-    kernel_density, mark_line, mark_point, mark_polygon, DownsampleMode, FeatureMarks,
-    SparseRaster,
+    kernel_density, kernel_density_float, mark_line, mark_point, mark_polygon, DownsampleMode,
+    FeatureMarks, SparseRaster,
 };
-use crate::tiff_writer::write_cog_source;
+use crate::tiff_writer::{write_cog_source, write_cog_source_float};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum PipelineMode {
@@ -36,6 +36,7 @@ pub struct RenderOptions {
     pub verbose: u8,
     pub pipeline: PipelineMode,
     pub density: bool,
+    pub density_float: bool,
     pub density_sigma_m: Option<f64>,
 }
 
@@ -564,8 +565,8 @@ fn select_layers(catalog: &Catalog, value: Option<&str>) -> Result<Vec<usize>> {
 }
 
 pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
-    if options.density_sigma_m.is_some() && !options.density {
-        bail!("density sigma requires density mode");
+    if (options.density_sigma_m.is_some() || options.density_float) && !options.density {
+        bail!("density options require density mode");
     }
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
     if density_sigma_m <= 0.0 || !density_sigma_m.is_finite() {
@@ -578,8 +579,13 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
     }
     let extent = extent_for(options.bbox, options.resolution)?;
     if options.density {
+        let output = if options.density_float {
+            "Float32"
+        } else {
+            "Byte"
+        };
         eprintln!(
-            "INFO: kernel density enabled (sigma {}m)",
+            "INFO: kernel density enabled (sigma {}m, {output})",
             density_sigma_m
         );
     }
@@ -697,20 +703,32 @@ fn render_in_work_dir(
                     eprintln!("WARNING: skipping empty layer {}", layer.name);
                     return Ok(None);
                 }
-                let (raster, downsample_mode) = if options.density {
-                    (
-                        kernel_density(&raster, &extent, density_sigma_m),
-                        DownsampleMode::Average,
-                    )
-                } else {
-                    (raster, DownsampleMode::Sum)
-                };
-                if raster.is_empty() {
-                    eprintln!("WARNING: skipping empty layer {}", layer.name);
-                    return Ok(None);
-                }
                 let source_path = work_dir.join(format!("{}.multi.tif", layer.name));
-                write_cog_source(&source_path, &extent, raster, downsample_mode)?;
+                let predictor;
+                if options.density && options.density_float {
+                    let density = kernel_density_float(&raster, &extent, density_sigma_m);
+                    if density.is_empty() {
+                        eprintln!("WARNING: skipping empty layer {}", layer.name);
+                        return Ok(None);
+                    }
+                    write_cog_source_float(&source_path, &extent, density)?;
+                    predictor = "PREDICTOR=3";
+                } else {
+                    let (raster, downsample_mode) = if options.density {
+                        (
+                            kernel_density(&raster, &extent, density_sigma_m),
+                            DownsampleMode::Average,
+                        )
+                    } else {
+                        (raster, DownsampleMode::Sum)
+                    };
+                    if raster.is_empty() {
+                        eprintln!("WARNING: skipping empty layer {}", layer.name);
+                        return Ok(None);
+                    }
+                    write_cog_source(&source_path, &extent, raster, downsample_mode)?;
+                    predictor = "PREDICTOR=2";
+                }
                 let cog_temp = work_dir.join(format!("{}.cog.tif", layer.name));
                 let target_path = options.output_dir.join(format!("{}.tif", layer.name));
                 let output = Command::new("gdal_translate")
@@ -721,7 +739,7 @@ fn render_in_work_dir(
                         "-co",
                         "COMPRESS=DEFLATE",
                         "-co",
-                        "PREDICTOR=2",
+                        predictor,
                         "-co",
                         "BLOCKSIZE=512",
                         "-co",

@@ -33,9 +33,12 @@ struct Args {
     /// Rendering pipeline: in-memory node index or locations-on-ways streaming
     #[arg(long, value_enum, default_value_t = PipelineMode::InMemory)]
     pipeline: PipelineMode,
-    /// Render Gaussian-smoothed kernel density as Byte values instead of counts
+    /// Render Gaussian-smoothed kernel density instead of counts
     #[arg(long)]
     density: bool,
+    /// Keep density as Float32 values instead of rounded Byte counts
+    #[arg(long)]
+    density_float: bool,
     /// Gaussian sigma in metres for --density (default: resolution)
     #[arg(long)]
     density_sigma_m: Option<f64>,
@@ -64,8 +67,8 @@ fn main() -> ExitCode {
         eprintln!("ERROR: jobs must be positive");
         return ExitCode::from(2);
     }
-    if args.density_sigma_m.is_some() && !args.density {
-        eprintln!("ERROR: --density-sigma-m requires --density");
+    if (args.density_sigma_m.is_some() || args.density_float) && !args.density {
+        eprintln!("ERROR: density options require --density");
         return ExitCode::from(2);
     }
     if let Some(sigma) = args.density_sigma_m
@@ -86,6 +89,7 @@ fn main() -> ExitCode {
         verbose: args.verbose,
         pipeline: args.pipeline,
         density: args.density,
+        density_float: args.density_float,
         density_sigma_m: args.density_sigma_m,
     };
     match run(&options) {

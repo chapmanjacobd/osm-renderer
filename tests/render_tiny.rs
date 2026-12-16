@@ -180,6 +180,22 @@ fn band_value(path: &Path, lon: &str, lat: &str) -> i32 {
     String::from_utf8_lossy(&output.stdout).trim().parse().unwrap()
 }
 
+fn band_value_f64(path: &Path, lon: &str, lat: &str) -> f64 {
+    let output = Command::new("gdallocationinfo")
+        .arg("-valonly")
+        .arg("-wgs84")
+        .arg(path)
+        .arg(lon)
+        .arg(lat)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse()
+        .unwrap()
+}
+
 fn file_names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .unwrap()
@@ -282,7 +298,7 @@ fn specific_layers_exclude_ambiguous_buildings_and_shops() {
 }
 
 #[test]
-fn density_mode_smooths_counts_into_byte_cog() {
+fn density_float_mode_smooths_counts_into_float_cog() {
     let temp = TempDir::new().unwrap();
     let osm = tiny_osm(temp.path());
     let raw_dir = temp.path().join("raw");
@@ -304,6 +320,7 @@ fn density_mode_smooths_counts_into_byte_cog() {
         .arg("--layers")
         .arg("osm_cafes")
         .arg("--density")
+        .arg("--density-float")
         .arg(&osm)
         .arg(&density_dir)
         .output()
@@ -317,7 +334,8 @@ fn density_mode_smooths_counts_into_byte_cog() {
     let raw = raw_dir.join("osm_cafes.tif");
     let density = density_dir.join("osm_cafes.tif");
     assert_eq!(band_value(&raw, "-87.650", "41.880"), 1);
-    assert!(band_value(&density, "-87.650", "41.880") > 1);
+    let center = band_value_f64(&density, "-87.650", "41.880");
+    assert!((center - 0.159_154_9).abs() < 1e-4, "{center}");
 
     let info = Command::new("gdalinfo")
         .arg("-json")
@@ -328,8 +346,8 @@ fn density_mode_smooths_counts_into_byte_cog() {
     let info_json: serde_json::Value =
         serde_json::from_slice(&info.stdout).expect("parse gdalinfo json");
     assert_eq!(info_json["metadata"]["IMAGE_STRUCTURE"]["LAYOUT"], "COG");
-    assert_eq!(info_json["bands"][0]["type"], "Byte");
-    assert_eq!(info_json["bands"][0]["noDataValue"], 0);
+    assert_eq!(info_json["bands"][0]["type"], "Float32");
+    assert_eq!(info_json["bands"][0]["noDataValue"].as_f64(), Some(0.0));
     assert!(info_json["bands"][0]["overviews"]
         .as_array()
         .is_some_and(|overviews| !overviews.is_empty()));
@@ -351,7 +369,7 @@ fn density_sigma_requires_density_mode() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("requires --density"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("require --density"));
 }
 
 #[test]
