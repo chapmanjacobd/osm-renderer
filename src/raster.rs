@@ -276,7 +276,7 @@ fn nonzero_bounds(raster: &SparseRaster) -> Option<(i64, i64, i64, i64)> {
     (min_x <= max_x && min_y <= max_y).then_some((min_x, min_y, max_x, max_y))
 }
 
-fn gaussian_kernel(sigma_px: f64, radius: usize) -> Vec<f32> {
+fn gaussian_kernel(sigma_px: f64, radius: usize, normalized: bool) -> Vec<f32> {
     let mut raw = Vec::with_capacity(radius * 2 + 1);
     let mut sum = 0.0f64;
     for offset in -(radius as isize)..=(radius as isize) {
@@ -285,12 +285,17 @@ fn gaussian_kernel(sigma_px: f64, radius: usize) -> Vec<f32> {
         raw.push(value);
         sum += value;
     }
-    let factor = 1.0 / sum;
+    let factor = if normalized { 1.0 / sum } else { 1.0 };
     raw.into_iter().map(|value| (value * factor) as f32).collect()
 }
 
-fn convolve_density<F>(raster: &SparseRaster, extent: &Extent, sigma_m: f64, mut emit: F)
-where
+fn convolve_kernel<F>(
+    raster: &SparseRaster,
+    extent: &Extent,
+    sigma_m: f64,
+    normalized: bool,
+    mut emit: F,
+) where
     F: FnMut(i64, i64, f32),
 {
     let Some((min_x, min_y, max_x, max_y)) = nonzero_bounds(raster) else {
@@ -298,7 +303,7 @@ where
     };
     let sigma_px = sigma_m / extent.resolution;
     let radius = (sigma_px * DENSITY_TRUNCATE_SIGMAS).ceil() as i64;
-    let kernel = gaussian_kernel(sigma_px, radius as usize);
+    let kernel = gaussian_kernel(sigma_px, radius as usize, normalized);
     let x0 = (min_x - radius).max(0) as u32;
     let y0 = (min_y - radius).max(0) as u32;
     let x1 = (max_x + radius).min(i64::from(raster.width) - 1) as u32;
@@ -376,9 +381,14 @@ where
     }
 }
 
-pub fn kernel_density(raster: &SparseRaster, extent: &Extent, sigma_m: f64) -> SparseRaster {
+fn quantized_kernel(
+    raster: &SparseRaster,
+    extent: &Extent,
+    sigma_m: f64,
+    normalized: bool,
+) -> SparseRaster {
     let mut output = SparseRaster::new(raster.width, raster.height);
-    convolve_density(raster, extent, sigma_m, |x, y, value| {
+    convolve_kernel(raster, extent, sigma_m, normalized, |x, y, value| {
         let quantized = value.round();
         if quantized >= 1.0 {
             output.set(x, y, quantized.min(f32::from(MAX_PIXEL_VALUE)) as u8);
@@ -387,16 +397,41 @@ pub fn kernel_density(raster: &SparseRaster, extent: &Extent, sigma_m: f64) -> S
     output
 }
 
+fn float_kernel(
+    raster: &SparseRaster,
+    extent: &Extent,
+    sigma_m: f64,
+    normalized: bool,
+) -> SparseFloatRaster {
+    let mut output = SparseFloatRaster::new(raster.width, raster.height);
+    convolve_kernel(raster, extent, sigma_m, normalized, |x, y, value| {
+        output.set(x, y, value);
+    });
+    output
+}
+
+pub fn kernel_density(raster: &SparseRaster, extent: &Extent, sigma_m: f64) -> SparseRaster {
+    quantized_kernel(raster, extent, sigma_m, true)
+}
+
 pub fn kernel_density_float(
     raster: &SparseRaster,
     extent: &Extent,
     sigma_m: f64,
 ) -> SparseFloatRaster {
-    let mut output = SparseFloatRaster::new(raster.width, raster.height);
-    convolve_density(raster, extent, sigma_m, |x, y, value| {
-        output.set(x, y, value);
-    });
-    output
+    float_kernel(raster, extent, sigma_m, true)
+}
+
+pub fn kernel_score(raster: &SparseRaster, extent: &Extent, sigma_m: f64) -> SparseRaster {
+    quantized_kernel(raster, extent, sigma_m, false)
+}
+
+pub fn kernel_score_float(
+    raster: &SparseRaster,
+    extent: &Extent,
+    sigma_m: f64,
+) -> SparseFloatRaster {
+    float_kernel(raster, extent, sigma_m, false)
 }
 
 fn pixel_to_world(extent: &Extent, x: f64, y: f64) -> (f64, f64) {
@@ -817,6 +852,26 @@ mod tests {
         let farther = float_pixel(&density, 7, 5);
         assert!((farther - 0.021_539_4).abs() < 1e-5, "{farther}");
         assert_eq!(float_pixel(&density, 10, 5), 0.0);
+    }
+
+    #[test]
+    fn kernel_score_keeps_source_peak_and_adds_neighbors() {
+        let mut raster = SparseRaster::new(11, 11);
+        raster.burn(5, 5);
+
+        let score = kernel_score_float(&raster, &density_extent(11, 11), 1.0);
+
+        assert!((float_pixel(&score, 5, 5) - 1.0).abs() < 1e-6);
+        assert!((float_pixel(&score, 6, 5) - 0.606_530_66).abs() < 1e-5);
+        assert!((float_pixel(&score, 6, 6) - 0.367_879_44).abs() < 1e-5);
+        assert!((float_pixel(&score, 7, 5) - 0.135_335_28).abs() < 1e-5);
+        assert_eq!(float_pixel(&score, 10, 5), 0.0);
+
+        let quantized = kernel_score(&raster, &density_extent(11, 11), 1.0);
+        assert_eq!(pixel(&quantized, 5, 5), 1);
+        assert_eq!(pixel(&quantized, 6, 5), 1);
+        assert_eq!(pixel(&quantized, 5, 6), 1);
+        assert_eq!(pixel(&quantized, 6, 6), 0);
     }
 
     #[test]

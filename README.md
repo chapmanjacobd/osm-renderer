@@ -21,9 +21,15 @@ The CLI supports the same arguments as `scripts/render-geotiff-cogs.py`.
 counts. The bandwidth defaults to the output resolution and can be overridden
 with `--density-sigma-m <METRES>`. Default density output is rounded to `Byte`
 counts in restaurant units clamped at 255; `--density-float` writes fractional
-`Float32` values instead, preserving the total smoothed count mass. Both keep
-`NoData=0` and average non-empty pixels in overviews. Raw count output remains
-the default.
+`Float32` values instead, preserving the total smoothed count mass.
+
+`--score` renders an unnormalized decaying proximity score instead: each
+nonzero cell contributes `count * exp(-d² / (2σ²))` to every cell within the
+kernel cutoff, including other known cells. This is a score field rather than a
+count field, so nearby cells can boost each other. `--score-sigma-m` sets the
+bandwidth and `--score-float` selects `Float32` output. Density and score modes
+both keep `NoData=0` and average non-empty pixels in overviews; raw count
+output remains the default.
 Feature geometries are spooled by matching layer while the extract is read
 once, then layers are rasterized in parallel into sparse 512 px blocks.
 Overview pages use clipped SUM sampling and are written directly as a tiled

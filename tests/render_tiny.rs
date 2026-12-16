@@ -354,6 +354,47 @@ fn density_float_mode_smooths_counts_into_float_cog() {
 }
 
 #[test]
+fn score_float_mode_keeps_source_score_and_halo() {
+    let temp = TempDir::new().unwrap();
+    let osm = tiny_osm(temp.path());
+    let score_dir = temp.path().join("score");
+    let result = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("1")
+        .arg("--layers")
+        .arg("osm_cafes")
+        .arg("--score")
+        .arg("--score-float")
+        .arg(&osm)
+        .arg(&score_dir)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let score = score_dir.join("osm_cafes.tif");
+    let center = band_value_f64(&score, "-87.650", "41.880");
+    assert!((center - 1.0).abs() < 1e-4, "{center}");
+    let info = Command::new("gdalinfo")
+        .arg("-json")
+        .arg(&score)
+        .output()
+        .unwrap();
+    assert!(info.status.success());
+    let info_json: serde_json::Value =
+        serde_json::from_slice(&info.stdout).expect("parse gdalinfo json");
+    assert_eq!(info_json["metadata"]["IMAGE_STRUCTURE"]["LAYOUT"], "COG");
+    assert_eq!(info_json["bands"][0]["type"], "Float32");
+}
+
+#[test]
 fn density_sigma_requires_density_mode() {
     let temp = TempDir::new().unwrap();
     let osm = tiny_osm(temp.path());

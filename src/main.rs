@@ -42,6 +42,15 @@ struct Args {
     /// Gaussian sigma in metres for --density (default: resolution)
     #[arg(long)]
     density_sigma_m: Option<f64>,
+    /// Render an unnormalized decaying proximity score instead of counts
+    #[arg(long)]
+    score: bool,
+    /// Keep score as Float32 values instead of rounded Byte scores
+    #[arg(long)]
+    score_float: bool,
+    /// Gaussian sigma in metres for --score (default: resolution)
+    #[arg(long)]
+    score_sigma_m: Option<f64>,
     /// Increase logging verbosity (repeat for subprocess output)
     #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count)]
     verbose: u8,
@@ -67,14 +76,28 @@ fn main() -> ExitCode {
         eprintln!("ERROR: jobs must be positive");
         return ExitCode::from(2);
     }
+    if args.density && args.score {
+        eprintln!("ERROR: --density and --score are mutually exclusive");
+        return ExitCode::from(2);
+    }
     if (args.density_sigma_m.is_some() || args.density_float) && !args.density {
         eprintln!("ERROR: density options require --density");
+        return ExitCode::from(2);
+    }
+    if (args.score_sigma_m.is_some() || args.score_float) && !args.score {
+        eprintln!("ERROR: score options require --score");
         return ExitCode::from(2);
     }
     if let Some(sigma) = args.density_sigma_m
         && (sigma <= 0.0 || !sigma.is_finite())
     {
         eprintln!("ERROR: density sigma must be positive");
+        return ExitCode::from(2);
+    }
+    if let Some(sigma) = args.score_sigma_m
+        && (sigma <= 0.0 || !sigma.is_finite())
+    {
+        eprintln!("ERROR: score sigma must be positive");
         return ExitCode::from(2);
     }
     let options = RenderOptions {
@@ -91,6 +114,9 @@ fn main() -> ExitCode {
         density: args.density,
         density_float: args.density_float,
         density_sigma_m: args.density_sigma_m,
+        score: args.score,
+        score_float: args.score_float,
+        score_sigma_m: args.score_sigma_m,
     };
     match run(&options) {
         Ok(_) => ExitCode::SUCCESS,

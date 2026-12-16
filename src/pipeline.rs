@@ -11,8 +11,8 @@ use crate::catalog::Catalog;
 use crate::geo::{extent_for, project, Extent};
 use crate::osm::{read_elements, MemberType, OsmHandler, RelationMember, TagPairs};
 use crate::raster::{
-    kernel_density, kernel_density_float, mark_line, mark_point, mark_polygon, DownsampleMode,
-    FeatureMarks, SparseRaster,
+    kernel_density, kernel_density_float, kernel_score, kernel_score_float, mark_line, mark_point,
+    mark_polygon, DownsampleMode, FeatureMarks, SparseRaster,
 };
 use crate::tiff_writer::{write_cog_source, write_cog_source_float};
 
@@ -38,6 +38,9 @@ pub struct RenderOptions {
     pub density: bool,
     pub density_float: bool,
     pub density_sigma_m: Option<f64>,
+    pub score: bool,
+    pub score_float: bool,
+    pub score_sigma_m: Option<f64>,
 }
 
 #[derive(Debug, Default)]
@@ -565,12 +568,22 @@ fn select_layers(catalog: &Catalog, value: Option<&str>) -> Result<Vec<usize>> {
 }
 
 pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
+    if options.density && options.score {
+        bail!("density and score modes are mutually exclusive");
+    }
     if (options.density_sigma_m.is_some() || options.density_float) && !options.density {
         bail!("density options require density mode");
+    }
+    if (options.score_sigma_m.is_some() || options.score_float) && !options.score {
+        bail!("score options require score mode");
     }
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
     if density_sigma_m <= 0.0 || !density_sigma_m.is_finite() {
         bail!("density sigma must be positive");
+    }
+    let score_sigma_m = options.score_sigma_m.unwrap_or(options.resolution);
+    if score_sigma_m <= 0.0 || !score_sigma_m.is_finite() {
+        bail!("score sigma must be positive");
     }
     let catalog = Catalog::load_embedded()?;
     let selected_layers = select_layers(&catalog, options.layers.as_deref())?;
@@ -578,16 +591,22 @@ pub fn run(options: &RenderOptions) -> Result<RenderSummary> {
         bail!("OSM input does not exist: {}", options.osm_input.display());
     }
     let extent = extent_for(options.bbox, options.resolution)?;
-    if options.density {
-        let output = if options.density_float {
+    if options.density || options.score {
+        let output = if (options.density && options.density_float)
+            || (options.score && options.score_float)
+        {
             "Float32"
         } else {
             "Byte"
         };
-        eprintln!(
-            "INFO: kernel density enabled (sigma {}m, {output})",
-            density_sigma_m
-        );
+        if options.score {
+            eprintln!("INFO: kernel score enabled (sigma {}m, {output})", score_sigma_m);
+        } else {
+            eprintln!(
+                "INFO: kernel density enabled (sigma {}m, {output})",
+                density_sigma_m
+            );
+        }
     }
     fs::create_dir_all(&options.output_dir)
         .with_context(|| format!("create {}", options.output_dir.display()))?;
@@ -635,6 +654,7 @@ fn render_in_work_dir(
     work_dir: &Path,
 ) -> Result<RenderSummary> {
     let density_sigma_m = options.density_sigma_m.unwrap_or(options.resolution);
+    let score_sigma_m = options.score_sigma_m.unwrap_or(options.resolution);
     let spool_dir = work_dir.join("spool");
     fs::create_dir_all(&spool_dir)?;
     let mut selected = vec![false; catalog.layers.len()];
@@ -713,8 +733,21 @@ fn render_in_work_dir(
                     }
                     write_cog_source_float(&source_path, &extent, density)?;
                     predictor = "PREDICTOR=3";
+                } else if options.score && options.score_float {
+                    let score = kernel_score_float(&raster, &extent, score_sigma_m);
+                    if score.is_empty() {
+                        eprintln!("WARNING: skipping empty layer {}", layer.name);
+                        return Ok(None);
+                    }
+                    write_cog_source_float(&source_path, &extent, score)?;
+                    predictor = "PREDICTOR=3";
                 } else {
-                    let (raster, downsample_mode) = if options.density {
+                    let (raster, downsample_mode) = if options.score {
+                        (
+                            kernel_score(&raster, &extent, score_sigma_m),
+                            DownsampleMode::Average,
+                        )
+                    } else if options.density {
                         (
                             kernel_density(&raster, &extent, density_sigma_m),
                             DownsampleMode::Average,
