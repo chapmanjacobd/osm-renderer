@@ -286,7 +286,7 @@ def run_command(
             check=False,
         )
     else:
-        result = subprocess.run(command, check=False)
+        result = subprocess.run(command, check=False, text=True)
     if result.returncode != 0:
         details = ""
         if capture:

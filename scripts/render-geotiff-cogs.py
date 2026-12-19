@@ -239,7 +239,7 @@ def write_sum_overview_tiff(raw_path: Path, multi_path: Path) -> None:
     with tifffile.TiffFile(str(raw_path)) as source:
         extratags = [
             (tag.code, tag.dtype, tag.count, tag.value, False)
-            for tag in source.pages[0].tags.values()
+            for tag in source.pages.first.tags.values()
             if tag.code
             in {
                 33550,  # ModelPixelScale
