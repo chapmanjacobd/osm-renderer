@@ -259,13 +259,13 @@ enum Current {
     },
 }
 
-fn attr_map(event: &quick_xml::events::BytesStart<'_>, decoder: quick_xml::encoding::Decoder) -> Result<std::collections::HashMap<String, String>> {
+fn attr_map(event: &quick_xml::events::BytesStart<'_>) -> Result<std::collections::HashMap<String, String>> {
     let mut map = std::collections::HashMap::new();
     for attribute in event.attributes() {
         let attribute = attribute.context("parse XML attribute")?;
-        let key = String::from_utf8_lossy(attribute.key.as_ref()).to_string();
+        let key = attribute.key.as_ref().to_string();
         let value = attribute
-            .decode_and_unescape_value(decoder)
+            .unescape_value()
             .context("decode XML attribute")?
             .to_string();
         map.insert(key, value);
@@ -273,8 +273,8 @@ fn attr_map(event: &quick_xml::events::BytesStart<'_>, decoder: quick_xml::encod
     Ok(map)
 }
 
-fn xml_tag(event: &quick_xml::events::BytesStart<'_>, decoder: quick_xml::encoding::Decoder) -> Result<Option<(String, String)>> {
-    let attributes = attr_map(event, decoder)?;
+fn xml_tag(event: &quick_xml::events::BytesStart<'_>) -> Result<Option<(String, String)>> {
+    let attributes = attr_map(event)?;
     if let (Some(key), Some(value)) = (attributes.get("k"), attributes.get("v")) {
         Ok(Some((key.clone(), value.clone())))
     } else {
@@ -286,7 +286,6 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
     let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
     let mut reader = XmlReader::from_reader(BufReader::new(file));
     reader.config_mut().trim_text(true);
-    let decoder = reader.decoder();
     let mut buffer = Vec::new();
     let mut current = Current::None;
     loop {
@@ -297,10 +296,10 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
         let is_empty = matches!(event, Event::Empty(_));
         match event {
             Event::Start(element) | Event::Empty(element) => {
-                let name = String::from_utf8_lossy(element.name().as_ref()).to_string();
+                let name = element.name().as_ref().to_string();
                 match name.as_str() {
                     "node" => {
-                        let attrs = attr_map(&element, decoder)?;
+                        let attrs = attr_map(&element)?;
                         let id = attrs.get("id").context("node missing id")?.parse()?;
                         let lat = attrs.get("lat").context("node missing lat")?.parse()?;
                         let lon = attrs.get("lon").context("node missing lon")?.parse()?;
@@ -316,7 +315,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                         }
                     }
                     "way" => {
-                        let attrs = attr_map(&element, decoder)?;
+                        let attrs = attr_map(&element)?;
                         let id = attrs.get("id").context("way missing id")?.parse()?;
                         current = Current::Way {
                             id,
@@ -329,7 +328,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                         }
                     }
                     "relation" => {
-                        let attrs = attr_map(&element, decoder)?;
+                        let attrs = attr_map(&element)?;
                         let id = attrs.get("id").context("relation missing id")?.parse()?;
                         current = Current::Relation {
                             id,
@@ -343,7 +342,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                     }
                     "nd" => {
                         if let Current::Way { refs, .. } = &mut current {
-                            let attrs = attr_map(&element, decoder)?;
+                            let attrs = attr_map(&element)?;
                             if let Some(reference) = attrs.get("ref") {
                                 refs.push(reference.parse()?);
                             }
@@ -351,7 +350,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                     }
                     "member" => {
                         if let Current::Relation { members, .. } = &mut current {
-                            let attrs = attr_map(&element, decoder)?;
+                            let attrs = attr_map(&element)?;
                             if let (Some(kind), Some(reference)) =
                                 (attrs.get("type"), attrs.get("ref"))
                             {
@@ -370,7 +369,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                         }
                     }
                     "tag" => {
-                        if let Some((key, value)) = xml_tag(&element, decoder)? {
+                        if let Some((key, value)) = xml_tag(&element)? {
                             match &mut current {
                                 Current::Node { tags, .. }
                                 | Current::Way { tags, .. }
@@ -386,7 +385,7 @@ fn read_xml(path: &Path, handler: &mut dyn OsmHandler) -> Result<()> {
                 }
             }
             Event::End(element) => {
-                let name = String::from_utf8_lossy(element.name().as_ref()).to_string();
+                let name = element.name().as_ref().to_string();
                 match (name.as_str(), &mut current) {
                     ("node", Current::Node { id, lon, lat, tags }) => {
                         let tags = std::mem::take(tags);
