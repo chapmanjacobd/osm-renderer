@@ -62,6 +62,9 @@ pub fn extent_for(
     if width <= 0.0 || height <= 0.0 {
         bail!("computed raster extent is empty");
     }
+    if width > f64::from(u32::MAX) || height > f64::from(u32::MAX) {
+        bail!("computed raster extent exceeds u32 pixel dimensions");
+    }
     Ok(Extent {
         min_x,
         min_y,
@@ -94,6 +97,12 @@ mod tests {
             extent.width as f64,
             ((extent.max_x - extent.min_x) / 20.0).round()
         );
+    }
+
+    #[test]
+    fn rejects_extent_wider_than_u32_pixels() {
+        let world = (-180.0, -MAX_MERCATOR_LAT, 180.0, MAX_MERCATOR_LAT);
+        assert!(extent_for(world, 0.001).is_err());
     }
 
     #[test]
