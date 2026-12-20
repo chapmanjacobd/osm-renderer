@@ -60,11 +60,14 @@ The manager script selects this automatically for inputs at least 10 GiB
 
 3. **Single-pass tiled streaming renderer (implemented).**
    The renderer reads a `LocationsOnWays` PBF once, classifies features, and
-   routes deduplicated feature pixel marks into per-tile spools. Each tile's
-   marks are replayed into a sparse raster per layer, scored with a one-cell
-   halo, and rendered in parallel across tiles. Relation metadata is extracted
-   separately by the `osm-relations` helper into a compact cache and reused
-   across score/raw runs. Tile output can then be:
+   routes deduplicated feature pixel marks into per-tile spools. Member way
+   geometries needed by relations are spooled to partitioned files under the
+   work directory and replayed one partition at a time, so planet-scale
+   multipolygons do not accumulate in RAM. Each tile's marks are replayed into
+   a sparse raster per layer, scored with a one-cell halo, and rendered in
+   parallel across tiles. Relation metadata is extracted separately by the
+   `osm-relations` helper into a compact cache and reused across score/raw
+   runs. Tile output can then be:
    - published as regional tile COGs, or
    - mosaicked per layer into one global COG with a GDAL VRT followed by
      `gdal_translate -of COG` (preserving the existing `category/label/file`

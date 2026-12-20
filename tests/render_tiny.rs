@@ -283,6 +283,92 @@ fn streaming_pipeline_accepts_point_only_layer_with_locations_on_ways() {
     );
 }
 
+const RELATION_OSM: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="test">
+  <node id="101" lat="41.870" lon="-87.640"/>
+  <node id="102" lat="41.870" lon="-87.620"/>
+  <node id="103" lat="41.880" lon="-87.620"/>
+  <node id="104" lat="41.880" lon="-87.640"/>
+  <way id="201">
+    <nd ref="101"/><nd ref="102"/><nd ref="103"/>
+  </way>
+  <way id="202">
+    <nd ref="103"/><nd ref="104"/><nd ref="101"/>
+  </way>
+  <relation id="301">
+    <member type="way" ref="201" role="outer"/>
+    <member type="way" ref="202" role="outer"/>
+    <tag k="type" v="multipolygon"/>
+    <tag k="landuse" v="residential"/>
+  </relation>
+</osm>
+"#;
+
+#[test]
+fn relation_multipolygons_render_through_in_memory_and_tiled_streaming() {
+    let temp = TempDir::new().unwrap();
+    let osm = temp.path().join("relation.osm");
+    fs::write(&osm, RELATION_OSM).unwrap();
+    let located = osmium_build_located_pbf(&osm, temp.path());
+
+    let in_memory_dir = temp.path().join("in-memory");
+    let in_memory = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("1")
+        .arg("--layers")
+        .arg("osm_residential")
+        .arg(&osm)
+        .arg(&in_memory_dir)
+        .output()
+        .unwrap();
+    assert!(
+        in_memory.status.success(),
+        "{}",
+        String::from_utf8_lossy(&in_memory.stderr)
+    );
+    assert!(
+        band_value(
+            &in_memory_dir.join("osm_residential.tif"),
+            "-87.630",
+            "41.875"
+        ) > 0
+    );
+
+    let tiled_dir = temp.path().join("tiled-streaming");
+    let tiled = Command::new(env!("CARGO_BIN_EXE_osm-renderer"))
+        .arg("--pipeline")
+        .arg("streaming")
+        .arg("--bbox")
+        .arg("-87.75,41.80,-87.55,42.00")
+        .arg("--resolution")
+        .arg("20")
+        .arg("--jobs")
+        .arg("1")
+        .arg("--tile-size")
+        .arg("2048")
+        .arg("--layers")
+        .arg("osm_residential")
+        .arg(&located)
+        .arg(&tiled_dir)
+        .output()
+        .unwrap();
+    assert!(
+        tiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&tiled.stderr)
+    );
+    let tile = tiled_dir.join("x0000_y0000").join("osm_residential.tif");
+    assert!(
+        band_value(&tile, "-87.630", "41.875") > 0,
+        "{}",
+        String::from_utf8_lossy(&tiled.stderr)
+    );
+}
+
 fn tiny_osm(dir: &Path) -> PathBuf {
     let path = dir.join("tiny.osm");
     fs::write(&path, TINY_OSM).unwrap();

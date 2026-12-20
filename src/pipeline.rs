@@ -9,13 +9,16 @@ use rayon::prelude::*;
 
 use crate::catalog::{Catalog, select_layers};
 use crate::geo::{extent_for, project, Extent};
-use crate::osm::{MemberType, OsmHandler, TagPairs, read_elements};
+use crate::osm::{OsmHandler, TagPairs, read_elements};
 use crate::raster::{
     DownsampleMode, FeatureMarks, SparseRaster, kernel_density, kernel_density_float, kernel_score,
     kernel_score_connectivity, kernel_score_connectivity_float, kernel_score_float, mark_line,
     mark_point, mark_polygon,
 };
-use crate::relations::{RelationMetadata, RelationRecord};
+use crate::relation_ways::{
+    RelationWayIndex, RelationWaySpool, emit_relation_geometries,
+};
+use crate::relations::RelationMetadata;
 use crate::tiff_writer::{write_cog_source, write_cog_source_float};
 use crate::tiled::run_tiled;
 
@@ -185,13 +188,6 @@ fn read_geometry<R: Read>(reader: &mut R) -> std::io::Result<Option<Geometry>> {
     Ok(Some(geometry))
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct WayData {
-    pub(crate) refs: Vec<i64>,
-    pub(crate) points: Vec<(f64, f64)>,
-    pub(crate) polygon: bool,
-}
-
 struct Spooler {
     writers: HashMap<usize, BufWriter<File>>,
 }
@@ -229,11 +225,10 @@ struct SpoolHandler<'a> {
     node_coords: HashMap<i64, (f64, f64)>,
     spooler: Spooler,
     verbose: u8,
-    needed_way_ids: &'a HashSet<i64>,
+    way_index: RelationWayIndex,
+    way_spool: RelationWaySpool,
     multipolygon_way_ids: &'a HashSet<i64>,
     needed_node_ids: &'a HashSet<i64>,
-    relation_ways: HashMap<i64, WayData>,
-    relations: &'a [RelationRecord],
     streaming: bool,
     located_ways: usize,
 }
@@ -299,7 +294,8 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         } else {
             self.catalog.matching_layers(&normalized)
         };
-        let needed_for_relation = self.needed_way_ids.contains(&id);
+        let relation_indices = self.way_index.relations_for_way(id);
+        let needed_for_relation = !relation_indices.is_empty();
         let needed_for_layer = matches.iter().any(|&index| self.selected[index]);
         if !needed_for_relation && !needed_for_layer {
             return Ok(());
@@ -331,14 +327,10 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
         }
         let polygon = is_closed_way(&refs) && is_polygon_way(&normalized);
         if needed_for_relation {
-            self.relation_ways.insert(
-                id,
-                WayData {
-                    refs: refs.clone(),
-                    points: points.clone(),
-                    polygon,
-                },
-            );
+            for &(_, relation_index) in relation_indices {
+                self.way_spool
+                    .append(relation_index, id, &refs, &points, polygon)?;
+            }
         }
         if !needed_for_layer || self.multipolygon_way_ids.contains(&id) {
             return Ok(());
@@ -369,7 +361,7 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
     }
 
     fn wants_way_geometry(&self, id: i64, tags: &TagPairs) -> bool {
-        !tags.is_empty() || self.needed_way_ids.contains(&id)
+        !tags.is_empty() || self.way_index.contains(id)
     }
 
     fn on_way_skipped(&mut self, has_locations: bool) {
@@ -379,112 +371,13 @@ impl<'a> OsmHandler for SpoolHandler<'a> {
     }
 }
 
-impl<'a> SpoolHandler<'a> {
+impl SpoolHandler<'_> {
     fn extent_contains(&self, point: (f64, f64)) -> bool {
         point.0 >= self.extent.min_x
             && point.0 <= self.extent.max_x
             && point.1 >= self.extent.min_y
             && point.1 <= self.extent.max_y
     }
-
-    fn spool_relations(&mut self) -> Result<()> {
-        emit_relation_geometries(
-            self.relations,
-            &self.relation_ways,
-            &self.node_coords,
-            self.verbose,
-            |geometry, layers| {
-                if geometry.intersects_extent(&self.extent) {
-                    for &layer_index in layers {
-                        self.spooler.write(layer_index, geometry)?;
-                    }
-                }
-                Ok(())
-            },
-        )
-    }
-}
-
-pub(crate) fn emit_relation_geometries<F>(
-    relations: &[RelationRecord],
-    relation_ways: &HashMap<i64, WayData>,
-    node_coords: &HashMap<i64, (f64, f64)>,
-    verbose: u8,
-    mut emit: F,
-) -> Result<()>
-where
-    F: FnMut(&Geometry, &[usize]) -> Result<()>,
-{
-    for relation in relations {
-        if relation.is_multipolygon {
-            let rings = assemble_rings(&relation.members, relation_ways);
-            if !rings.is_empty() {
-                let geometry = Geometry::Polygon(rings);
-                emit(&geometry, &relation.layers)?;
-            } else if verbose > 1 {
-                eprintln!("DEBUG: skipping multipolygon relation without closed rings");
-            }
-            continue;
-        }
-        for member in &relation.members {
-            let geometry = match member.member_type {
-                MemberType::Node => node_coords
-                    .get(&member.id)
-                    .map(|&point| Geometry::Point(point)),
-                MemberType::Way => relation_ways.get(&member.id).map(|way| {
-                    if way.polygon {
-                        Geometry::Polygon(vec![way.points.clone()])
-                    } else {
-                        Geometry::Line(way.points.clone())
-                    }
-                }),
-                MemberType::Relation => None,
-            };
-            if let Some(geometry) = geometry {
-                emit(&geometry, &relation.layers)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn assemble_rings(
-    members: &[crate::relations::RelationMemberRef],
-    ways: &HashMap<i64, WayData>,
-) -> Vec<Vec<(f64, f64)>> {
-    let mut remaining: Vec<WayData> = members
-        .iter()
-        .filter(|member| member.member_type == MemberType::Way)
-        .filter_map(|member| ways.get(&member.id).cloned())
-        .collect();
-    let mut rings = Vec::new();
-    while let Some(mut current) = remaining.pop() {
-        loop {
-            if current.refs.len() >= 2 && current.refs.first() == current.refs.last() {
-                break;
-            }
-            let Some(tail) = current.refs.last().copied() else {
-                break;
-            };
-            let position = remaining.iter().position(|candidate| {
-                candidate.refs.first() == Some(&tail) || candidate.refs.last() == Some(&tail)
-            });
-            let Some(index) = position else {
-                break;
-            };
-            let mut candidate = remaining.swap_remove(index);
-            if candidate.refs.last() == Some(&tail) {
-                candidate.refs.reverse();
-                candidate.points.reverse();
-            }
-            current.refs.extend(candidate.refs.into_iter().skip(1));
-            current.points.extend(candidate.points.into_iter().skip(1));
-        }
-        if current.refs.len() >= 4 && current.refs.first() == current.refs.last() {
-            rings.push(current.points);
-        }
-    }
-    rings
 }
 
 pub(crate) fn is_closed_way(refs: &[i64]) -> bool {
@@ -769,6 +662,8 @@ fn render_in_work_dir(
     eprintln!("INFO: reading OSM extract and classifying features");
     let streaming = options.pipeline == PipelineMode::Streaming;
     let spooler = Spooler::new(selected_layers, &spool_dir)?;
+    let way_index = RelationWayIndex::new(&metadata.relations)?;
+    let way_spool = RelationWaySpool::new(&work_dir.join("relation-ways"))?;
     let mut handler = SpoolHandler {
         catalog,
         selected: &selected,
@@ -776,11 +671,10 @@ fn render_in_work_dir(
         node_coords: HashMap::new(),
         spooler,
         verbose: options.verbose,
-        needed_way_ids: &metadata.needed_way_ids,
+        way_index,
+        way_spool,
         multipolygon_way_ids: &metadata.multipolygon_way_ids,
         needed_node_ids: &metadata.needed_node_ids,
-        relation_ways: HashMap::new(),
-        relations: &metadata.relations,
         streaming,
         located_ways: 0,
     };
@@ -790,10 +684,32 @@ fn render_in_work_dir(
             "streaming pipeline requires LocationsOnWays; run osmium add-locations-to-ways first"
         );
     }
-    handler.spool_relations()?;
-    handler.spooler.flush()?;
-    drop(handler.node_coords);
-    drop(handler.relation_ways);
+    let SpoolHandler {
+        node_coords,
+        mut spooler,
+        verbose,
+        way_index,
+        way_spool,
+        ..
+    } = handler;
+    drop(way_index);
+    emit_relation_geometries(
+        &metadata.relations,
+        &node_coords,
+        way_spool,
+        verbose,
+        |geometry, layers| {
+            if geometry.intersects_extent(&extent) {
+                for &layer_index in layers {
+                    spooler.write(layer_index, geometry)?;
+                }
+            }
+            Ok(())
+        },
+    )?;
+    spooler.flush()?;
+    drop(node_coords);
+    drop(metadata);
 
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(options.jobs.max(1))

@@ -10,10 +10,12 @@ use crate::catalog::Catalog;
 use crate::geo::{Extent, project};
 use crate::osm::{OsmHandler, TagPairs, read_elements};
 use crate::pipeline::{
-    Geometry, RenderOptions, RenderSummary, WayData, emit_relation_geometries, finish_layer,
-    is_closed_way, is_polygon_way,
+    Geometry, RenderOptions, RenderSummary, finish_layer, is_closed_way, is_polygon_way,
 };
 use crate::raster::{FeatureMarks, SparseRaster, mark_line, mark_point, mark_polygon};
+use crate::relation_ways::{
+    RelationWayIndex, RelationWaySpool, emit_relation_geometries,
+};
 use crate::relations::RelationMetadata;
 
 const SPOOL_FLUSH_BYTES: usize = 256 * 1024 * 1024;
@@ -285,11 +287,10 @@ struct TiledSpoolHandler<'a> {
     region: Extent,
     router: Router<'a>,
     node_coords: HashMap<i64, (f64, f64)>,
-    needed_way_ids: &'a std::collections::HashSet<i64>,
+    way_index: RelationWayIndex,
+    way_spool: RelationWaySpool,
     multipolygon_way_ids: &'a std::collections::HashSet<i64>,
     needed_node_ids: &'a std::collections::HashSet<i64>,
-    relation_ways: HashMap<i64, WayData>,
-    relations: &'a [crate::relations::RelationRecord],
     verbose: u8,
     located_ways: usize,
 }
@@ -300,21 +301,6 @@ impl TiledSpoolHandler<'_> {
             && point.0 <= self.region.max_x
             && point.1 >= self.region.min_y
             && point.1 <= self.region.max_y
-    }
-
-    fn spool_relations(&mut self) -> Result<()> {
-        let relations = self.relations;
-        let relation_ways = &self.relation_ways;
-        let node_coords = &self.node_coords;
-        let verbose = self.verbose;
-        let router = &mut self.router;
-        emit_relation_geometries(
-            relations,
-            relation_ways,
-            node_coords,
-            verbose,
-            |geometry, layers| router.route(geometry, layers),
-        )
     }
 }
 
@@ -380,7 +366,8 @@ impl OsmHandler for TiledSpoolHandler<'_> {
         } else {
             self.catalog.matching_layers(&normalized)
         };
-        let needed_for_relation = self.needed_way_ids.contains(&id);
+        let relation_indices = self.way_index.relations_for_way(id);
+        let needed_for_relation = !relation_indices.is_empty();
         let selected_matches: Vec<usize> = matches
             .into_iter()
             .filter(|&index| self.selected[index])
@@ -406,14 +393,10 @@ impl OsmHandler for TiledSpoolHandler<'_> {
         }
         let polygon = is_closed_way(&refs) && is_polygon_way(&normalized);
         if needed_for_relation {
-            self.relation_ways.insert(
-                id,
-                WayData {
-                    refs: refs.clone(),
-                    points: points.clone(),
-                    polygon,
-                },
-            );
+            for &(_, relation_index) in relation_indices {
+                self.way_spool
+                    .append(relation_index, id, &refs, &points, polygon)?;
+            }
         }
         if !needed_for_layer || self.multipolygon_way_ids.contains(&id) {
             return Ok(());
@@ -439,7 +422,7 @@ impl OsmHandler for TiledSpoolHandler<'_> {
     }
 
     fn wants_way_geometry(&self, id: i64, tags: &TagPairs) -> bool {
-        !tags.is_empty() || self.needed_way_ids.contains(&id)
+        !tags.is_empty() || self.way_index.contains(id)
     }
 
     fn on_way_skipped(&mut self, has_locations: bool) {
@@ -604,17 +587,18 @@ pub(crate) fn run_tiled(
     }
     let spool_dir = work_dir.join("tile-spool");
     let router = Router::new(&grid, &spool_dir)?;
+    let way_index = RelationWayIndex::new(&metadata.relations)?;
+    let way_spool = RelationWaySpool::new(&work_dir.join("relation-ways"))?;
     let mut handler = TiledSpoolHandler {
         catalog,
         selected: &selected,
         region,
         router,
         node_coords: HashMap::new(),
-        needed_way_ids: &metadata.needed_way_ids,
+        way_index,
+        way_spool,
         multipolygon_way_ids: &metadata.multipolygon_way_ids,
         needed_node_ids: &metadata.needed_node_ids,
-        relation_ways: HashMap::new(),
-        relations: &metadata.relations,
         verbose: options.verbose,
         located_ways: 0,
     };
@@ -625,16 +609,25 @@ pub(crate) fn run_tiled(
             "streaming pipeline requires LocationsOnWays; run osmium add-locations-to-ways first"
         );
     }
-    handler.spool_relations()?;
     let TiledSpoolHandler {
-        router,
+        mut router,
         node_coords,
-        relation_ways,
+        way_index,
+        way_spool,
+        verbose,
         ..
     } = handler;
+    drop(way_index);
+    emit_relation_geometries(
+        &metadata.relations,
+        &node_coords,
+        way_spool,
+        verbose,
+        |geometry, layers| router.route(geometry, layers),
+    )?;
     drop(node_coords);
-    drop(relation_ways);
     let touched = router.spooler.finish()?;
+    drop(metadata);
     if touched.is_empty() {
         bail!("No datasets were rendered");
     }
