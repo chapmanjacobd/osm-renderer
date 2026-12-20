@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use osmpbf::{Element, ElementReader, RelMemberType};
 use quick_xml::events::Event;
 use quick_xml::Reader as XmlReader;
+use quick_xml::XmlVersion;
 
 pub type TagPairs = Vec<(String, String)>;
 
@@ -265,7 +266,7 @@ fn attr_map(event: &quick_xml::events::BytesStart<'_>) -> Result<std::collection
         let attribute = attribute.context("parse XML attribute")?;
         let key = attribute.key.as_ref().to_string();
         let value = attribute
-            .unescape_value()
+            .normalized_value(XmlVersion::Implicit1_0)
             .context("decode XML attribute")?
             .to_string();
         map.insert(key, value);
