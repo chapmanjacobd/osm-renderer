@@ -36,6 +36,7 @@ GEOMETRY_LAYERS = (
     "other_relations",
 )
 BLOCK_SIZE = 512
+ZSTD_LEVEL = 9
 MAX_PIXEL_VALUE = 255
 
 LAYER_SPEC_BY_NAME = {spec.name: spec for spec in LAYER_SPECS}
@@ -257,7 +258,8 @@ def write_sum_overview_tiff(raw_path: Path, multi_path: Path) -> None:
             data,
             photometric="minisblack",
             tile=(BLOCK_SIZE, BLOCK_SIZE),
-            compression="deflate",
+            compression="zstd",
+            compressionargs={"level": ZSTD_LEVEL},
             predictor=True,
             extratags=extratags,
         )
@@ -266,7 +268,8 @@ def write_sum_overview_tiff(raw_path: Path, multi_path: Path) -> None:
                 overview,
                 photometric="minisblack",
                 tile=(BLOCK_SIZE, BLOCK_SIZE),
-                compression="deflate",
+                compression="zstd",
+                compressionargs={"level": ZSTD_LEVEL},
                 predictor=True,
                 subfiletype=1,
             )
@@ -324,7 +327,9 @@ def render_layer(
             "-co",
             f"BLOCKYSIZE={BLOCK_SIZE}",
             "-co",
-            "COMPRESS=DEFLATE",
+            "COMPRESS=ZSTD",
+            "-co",
+            f"ZSTD_LEVEL={ZSTD_LEVEL}",
             str(gpkg),
             str(raw_path),
         ]
@@ -346,7 +351,7 @@ def render_layer(
             "-of",
             "COG",
             "-co",
-            "COMPRESS=DEFLATE",
+            "COMPRESS=ZSTD",
             "-co",
             "PREDICTOR=2",
             "-co",

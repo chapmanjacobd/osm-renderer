@@ -40,6 +40,7 @@ DEFAULT_PLANET_URL = "https://planet.openstreetmap.org/pbf/planet-latest.osm.pbf
 DEFAULT_RESOLUTION = 200.0
 DEFAULT_TILE_SIZE = 8192
 DEFAULT_HALO_CELLS = 1
+ZSTD_LEVEL = 9
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RENDERER = (
     REPO_ROOT / "apps" / "osm-renderer" / "target" / "release" / "osm-renderer"
@@ -614,7 +615,8 @@ def crop_tile_rasters(
                 "TILED=YES",
                 "BLOCKXSIZE=512",
                 "BLOCKYSIZE=512",
-                "COMPRESS=DEFLATE",
+                "COMPRESS=ZSTD",
+                f"ZSTD_LEVEL={ZSTD_LEVEL}",
                 "PREDICTOR=2",
                 "BIGTIFF=YES",
                 "NUM_THREADS=ALL_CPUS",
@@ -846,7 +848,7 @@ def mosaic_layer(
                 "-of",
                 "COG",
                 "-co",
-                "COMPRESS=DEFLATE",
+                "COMPRESS=ZSTD",
                 "-co",
                 "PREDICTOR=2",
                 "-co",
