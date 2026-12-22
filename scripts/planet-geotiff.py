@@ -349,28 +349,7 @@ def download_stage(args: argparse.Namespace) -> Path:
         return planet_pbf
     require_tool("curl")
 
-    expected_md5: str | None = None
-    if args.md5:
-        expected_md5 = parse_md5(args.md5)
-    else:
-        md5_url = args.md5_url or f"{args.planet_url}.md5"
-        try:
-            result = run_command(
-                [
-                    "curl",
-                    "--fail",
-                    "--silent",
-                    "--show-error",
-                    "--location",
-                    "--max-time",
-                    "60",
-                    md5_url,
-                ],
-                verbose=args.verbose,
-            )
-            expected_md5 = parse_md5(result.stdout)
-        except (RuntimeError, ValueError) as error:
-            LOGGER.warning("could not fetch MD5 for %s: %s", args.planet_url, error)
+    expected_md5 = download_md5(args)
 
     partial = planet_pbf.with_name(planet_pbf.name + ".partial")
     partial.parent.mkdir(parents=True, exist_ok=True)
@@ -403,6 +382,31 @@ def download_stage(args: argparse.Namespace) -> Path:
     os.replace(partial, planet_pbf)
     LOGGER.info("downloaded planet PBF: %s", planet_pbf)
     return planet_pbf
+
+
+def download_md5(args: argparse.Namespace) -> str | None:
+    if args.md5:
+        return parse_md5(args.md5)
+
+    md5_url = args.md5_url or f"{args.planet_url}.md5"
+    try:
+        result = run_command(
+            [
+                "curl",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--location",
+                "--max-time",
+                "60",
+                md5_url,
+            ],
+            verbose=args.verbose,
+        )
+        return parse_md5(result.stdout)
+    except (RuntimeError, ValueError) as error:
+        LOGGER.warning("could not fetch MD5 for %s: %s", args.planet_url, error)
+        return None
 
 
 def partial_pbf_path(path: Path) -> Path:
@@ -463,24 +467,8 @@ def prepare_stage(args: argparse.Namespace) -> Path:
 
 
 def plan_stage(args: argparse.Namespace) -> dict[str, Any]:
-    validate_render_config(
-        mode=args.mode,
-        halo_cells=args.halo_cells,
-        tile_size=args.tile_size,
-        resolution=args.resolution,
-    )
-    bbox = parse_bbox(args.bbox)
-    manifest = plan_tiles(
-        bbox,
-        resolution=args.resolution,
-        tile_size=args.tile_size,
-        halo_cells=args.halo_cells,
-    )
-    args.work_dir.mkdir(parents=True, exist_ok=True)
-    manifest_path = args.work_dir / "tiles.json"
-    manifest_path.write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    manifest = create_manifest(args)
+    write_manifest(args, manifest)
     LOGGER.info(
         "planned %d tile(s) (%d x %d) over %d x %d pixels at %gm: %s",
         len(manifest["tiles"]),
@@ -489,12 +477,12 @@ def plan_stage(args: argparse.Namespace) -> dict[str, Any]:
         manifest["width"],
         manifest["height"],
         manifest["resolution"],
-        manifest_path,
+        args.work_dir / "tiles.json",
     )
     return manifest
 
 
-def load_or_plan(args: argparse.Namespace) -> dict[str, Any]:
+def create_manifest(args: argparse.Namespace) -> dict[str, Any]:
     validate_render_config(
         mode=args.mode,
         halo_cells=args.halo_cells,
@@ -508,11 +496,20 @@ def load_or_plan(args: argparse.Namespace) -> dict[str, Any]:
         tile_size=args.tile_size,
         halo_cells=args.halo_cells,
     )
+    return manifest
+
+
+def write_manifest(args: argparse.Namespace, manifest: dict[str, Any]) -> None:
     args.work_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = args.work_dir / "tiles.json"
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+
+
+def load_or_plan(args: argparse.Namespace) -> dict[str, Any]:
+    manifest = create_manifest(args)
+    write_manifest(args, manifest)
     return manifest
 
 
@@ -641,6 +638,137 @@ def all_tiles_complete(
     )
 
 
+def rendered_tile_files(tile_dir: Path) -> list[Path]:
+    if not tile_dir.is_dir():
+        return []
+    return sorted(
+        path for path in tile_dir.glob("*.tif") if not path.name.startswith(".")
+    )
+
+
+def write_tile_marker(
+    tile_dir: Path, tile_id: str, expected: dict[str, Any], layers: list[str]
+) -> None:
+    tile_dir.mkdir(parents=True, exist_ok=True)
+    marker = {
+        "config": expected,
+        "tile_id": tile_id,
+        "layers": layers,
+    }
+    marker_temp = tile_marker_path(tile_dir).with_name(".complete.tmp")
+    marker_temp.write_text(
+        json.dumps(marker, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    os.replace(marker_temp, tile_marker_path(tile_dir))
+
+
+def finish_rendered_tile(
+    tile: dict[str, Any],
+    tile_root: Path,
+    expected: dict[str, Any],
+    resolution: float,
+) -> bool:
+    tile_dir = tile_root / tile["id"]
+    files = rendered_tile_files(tile_dir)
+    layers = crop_tile_rasters(tile, tile_dir, resolution) if files else []
+    write_tile_marker(tile_dir, tile["id"], expected, layers)
+    return bool(layers)
+
+
+def renderer_command(
+    args: argparse.Namespace,
+    renderer: Path,
+    located_pbf: Path,
+    tile_root: Path,
+    manifest: dict[str, Any],
+    mode: str,
+    region_bbox: tuple[float, float, float, float],
+    render_work: Path,
+    relation_cache: Path | None,
+) -> list[str]:
+    command = [
+        str(renderer),
+        f"--bbox={format_bbox(region_bbox)}",
+        "--resolution",
+        format(manifest["resolution"], ".17g"),
+        "--pipeline",
+        "streaming",
+        "--jobs",
+        str(args.jobs),
+        "--work-dir",
+        str(render_work),
+        "--tile-size",
+        str(args.tile_size),
+        "--halo-cells",
+        str(args.halo_cells),
+    ]
+    if args.layers:
+        command.extend(["--layers", args.layers])
+    if mode == "score":
+        command.extend(["--score", "--score-connectivity", "8"])
+    if relation_cache is not None:
+        command.extend(["--relations-cache", str(relation_cache)])
+    command.extend([str(located_pbf), str(tile_root)])
+    return command
+
+
+def render_mode(
+    args: argparse.Namespace,
+    manifest: dict[str, Any],
+    located_pbf: Path,
+    renderer: Path,
+    relation_cache: Path | None,
+    region_bbox: tuple[float, float, float, float],
+    mode: str,
+) -> None:
+    expected = render_config_key(args, manifest, mode)
+    tile_root = args.work_dir / "tiles" / mode
+    if (
+        not args.force
+        and tile_root.is_dir()
+        and all_tiles_complete(manifest, tile_root, expected)
+    ):
+        LOGGER.info(
+            "skipping %s render: all %d tile(s) are complete",
+            mode,
+            len(manifest["tiles"]),
+        )
+        return
+
+    shutil.rmtree(tile_root, ignore_errors=True)
+    tile_root.mkdir(parents=True, exist_ok=True)
+    render_work = args.work_dir / "render-tmp"
+    command = renderer_command(
+        args,
+        renderer,
+        located_pbf,
+        tile_root,
+        manifest,
+        mode,
+        region_bbox,
+        render_work,
+        relation_cache,
+    )
+    LOGGER.info(
+        "rendering %s single-pass over %d tile(s) (%dx%d)",
+        mode,
+        len(manifest["tiles"]),
+        manifest["columns"],
+        manifest["rows"],
+    )
+    status = run_streamed(command, verbose=args.verbose)
+    if status == "empty":
+        LOGGER.info("renderer produced no tile data for %s", mode)
+
+    rendered = sum(
+        finish_rendered_tile(
+            tile, tile_root, expected, manifest["resolution"]
+        )
+        for tile in manifest["tiles"]
+    )
+    LOGGER.info("finished %s rendering: %d tile(s) with data", mode, rendered)
+
+
 def ensure_relation_cache(
     args: argparse.Namespace, renderer: Path, located_pbf: Path
 ) -> Path | None:
@@ -690,84 +818,15 @@ def render_stage(args: argparse.Namespace) -> None:
     render_work = args.work_dir / "render-tmp"
     render_work.mkdir(parents=True, exist_ok=True)
     for mode in modes:
-        expected = render_config_key(args, manifest, mode)
-        tile_root = args.work_dir / "tiles" / mode
-        if (
-            not args.force
-            and tile_root.is_dir()
-            and all_tiles_complete(manifest, tile_root, expected)
-        ):
-            LOGGER.info(
-                "skipping %s render: all %d tile(s) are complete",
-                mode,
-                len(manifest["tiles"]),
-            )
-            continue
-        shutil.rmtree(tile_root, ignore_errors=True)
-        tile_root.mkdir(parents=True, exist_ok=True)
-        command = [
-            str(renderer),
-            f"--bbox={format_bbox(region_bbox)}",
-            "--resolution",
-            format(manifest["resolution"], ".17g"),
-            "--pipeline",
-            "streaming",
-            "--jobs",
-            str(args.jobs),
-            "--work-dir",
-            str(render_work),
-            "--tile-size",
-            str(args.tile_size),
-            "--halo-cells",
-            str(args.halo_cells),
-        ]
-        if args.layers:
-            command.extend(["--layers", args.layers])
-        if mode == "score":
-            command.extend(["--score", "--score-connectivity", "8"])
-        if relation_cache is not None:
-            command.extend(["--relations-cache", str(relation_cache)])
-        command.extend([str(located_pbf), str(tile_root)])
-        LOGGER.info(
-            "rendering %s single-pass over %d tile(s) (%dx%d)",
+        render_mode(
+            args,
+            manifest,
+            located_pbf,
+            renderer,
+            relation_cache,
+            region_bbox,
             mode,
-            len(manifest["tiles"]),
-            manifest["columns"],
-            manifest["rows"],
         )
-        status = run_streamed(command, verbose=args.verbose)
-        rendered = 0
-        if status == "empty":
-            LOGGER.info("renderer produced no tile data for %s", mode)
-        for tile in manifest["tiles"]:
-            tile_dir = tile_root / tile["id"]
-            files = (
-                sorted(
-                    path
-                    for path in tile_dir.glob("*.tif")
-                    if not path.name.startswith(".")
-                )
-                if tile_dir.is_dir()
-                else []
-            )
-            if files:
-                layers = crop_tile_rasters(tile, tile_dir, manifest["resolution"])
-                if layers:
-                    rendered += 1
-            else:
-                layers = []
-            tile_dir.mkdir(parents=True, exist_ok=True)
-            marker = {
-                "config": expected,
-                "tile_id": tile["id"],
-                "layers": layers,
-            }
-            marker_temp = tile_marker_path(tile_dir).with_name(".complete.tmp")
-            marker_temp.write_text(
-                json.dumps(marker, sort_keys=True) + "\n", encoding="utf-8"
-            )
-            os.replace(marker_temp, tile_marker_path(tile_dir))
-        LOGGER.info("finished %s rendering: %d tile(s) with data", mode, rendered)
 
 
 def completed_tiles(
@@ -875,6 +934,73 @@ def mosaic_layer(
         list_path.unlink(missing_ok=True)
 
 
+def collect_mosaic_layers(
+    manifest: dict[str, Any],
+    tile_root: Path,
+    markers: dict[str, dict[str, Any]],
+) -> dict[str, list[Path]]:
+    layers: dict[str, list[Path]] = {}
+    for tile in manifest["tiles"]:
+        tile_dir = tile_root / tile["id"]
+        for layer_file in markers[tile["id"]].get("layers", []):
+            if layer_file.endswith(".tif"):
+                layers.setdefault(layer_file.removesuffix(".tif"), []).append(
+                    tile_dir / layer_file
+                )
+    return layers
+
+
+def mosaic_mode(
+    args: argparse.Namespace,
+    manifest: dict[str, Any],
+    expected: dict[str, Any],
+    mode: str,
+) -> None:
+    tile_root = args.work_dir / "tiles" / mode
+    expected_mode = dict(expected)
+    expected_mode["mode"] = mode
+    markers = completed_tiles(manifest, tile_root, mode, expected_mode)
+    layers = collect_mosaic_layers(manifest, tile_root, markers)
+    if not layers:
+        raise RuntimeError(f"no rendered layers found for mode {mode}")
+
+    output_dir = args.output_dir / mode
+    output_dir.mkdir(parents=True, exist_ok=True)
+    vrt_root = args.work_dir / "mosaic"
+    vrt_root.mkdir(parents=True, exist_ok=True)
+    threads = max(1, (os.cpu_count() or 1) // max(1, args.mosaic_jobs))
+    LOGGER.info(
+        "mosaicking %d layer(s) for %s into %s",
+        len(layers),
+        mode,
+        output_dir,
+    )
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=args.mosaic_jobs
+    ) as executor:
+        futures = []
+        for layer in sorted(layers):
+            output_path = output_dir / f"{layer}.tif"
+            if output_path.is_file() and not args.force:
+                LOGGER.info("skipping existing mosaic %s", output_path)
+                continue
+            futures.append(
+                executor.submit(
+                    mosaic_layer,
+                    layer=layer,
+                    sources=sorted(layers[layer]),
+                    output_path=output_path,
+                    manifest=manifest,
+                    vrt_path=vrt_root / f"{mode}-{layer}.vrt",
+                    threads=threads,
+                    verbose=args.verbose,
+                )
+            )
+        for future in concurrent.futures.as_completed(futures):
+            future.result()
+    LOGGER.info("finished %s mosaic in %s", mode, output_dir)
+
+
 def mosaic_stage(args: argparse.Namespace) -> None:
     manifest = load_or_plan(args)
     expected = render_config_key(args, manifest, "")
@@ -882,57 +1008,7 @@ def mosaic_stage(args: argparse.Namespace) -> None:
     require_tool("gdal_translate")
     modes = split_modes(args.mode)
     for mode in modes:
-        tile_root = args.work_dir / "tiles" / mode
-        expected_mode = dict(expected)
-        expected_mode["mode"] = mode
-        markers = completed_tiles(manifest, tile_root, mode, expected_mode)
-        layers: dict[str, list[Path]] = {}
-        for tile in manifest["tiles"]:
-            marker = markers[tile["id"]]
-            tile_dir = tile_root / tile["id"]
-            for layer_file in marker.get("layers", []):
-                if not layer_file.endswith(".tif"):
-                    continue
-                layers.setdefault(layer_file.removesuffix(".tif"), []).append(
-                    tile_dir / layer_file
-                )
-        if not layers:
-            raise RuntimeError(f"no rendered layers found for mode {mode}")
-        output_dir = args.output_dir / mode
-        output_dir.mkdir(parents=True, exist_ok=True)
-        vrt_root = args.work_dir / "mosaic"
-        vrt_root.mkdir(parents=True, exist_ok=True)
-        threads = max(1, (os.cpu_count() or 1) // max(1, args.mosaic_jobs))
-        LOGGER.info(
-            "mosaicking %d layer(s) for %s into %s",
-            len(layers),
-            mode,
-            output_dir,
-        )
-        with concurrent.futures.ThreadPoolExecutor(
-            max_workers=args.mosaic_jobs
-        ) as executor:
-            futures = []
-            for layer in sorted(layers):
-                output_path = output_dir / f"{layer}.tif"
-                if output_path.is_file() and not args.force:
-                    LOGGER.info("skipping existing mosaic %s", output_path)
-                    continue
-                futures.append(
-                    executor.submit(
-                        mosaic_layer,
-                        layer=layer,
-                        sources=sorted(layers[layer]),
-                        output_path=output_path,
-                        manifest=manifest,
-                        vrt_path=vrt_root / f"{mode}-{layer}.vrt",
-                        threads=threads,
-                        verbose=args.verbose,
-                    )
-                )
-            for future in concurrent.futures.as_completed(futures):
-                future.result()
-        LOGGER.info("finished %s mosaic in %s", mode, output_dir)
+        mosaic_mode(args, manifest, expected, mode)
 
 
 def positive_float(value: str) -> float:
