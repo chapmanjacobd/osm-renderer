@@ -14,5 +14,5 @@ from osm_layers import layer_catalog_payload
 
 def test_rust_layer_catalog_matches_python_source() -> None:
     expected = json.dumps(layer_catalog_payload(), indent=2, sort_keys=True) + "\n"
-    actual = (REPO_ROOT / "apps/osm-renderer/layers.json").read_text(encoding="utf-8")
+    actual = (REPO_ROOT / "layers.json").read_text(encoding="utf-8")
     assert actual == expected

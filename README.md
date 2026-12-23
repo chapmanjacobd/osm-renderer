@@ -1,63 +1,187 @@
 # osm-renderer
 
-Native Rust renderer for OSM count COGs used by `geotiff_server`/Terracotta.
-It parses OSM extracts directly instead of running `osmium` plus hundreds of
-`ogr2ogr`/`gdal_rasterize` passes over a GeoPackage.
+Native Rust renderer that turns OpenStreetMap extracts into high-detail Web
+Mercator GeoTIFF COGs. It parses PBF/OSM input directly, classifies features
+against a curated layer catalog, and rasterizes them into tiled COGs with
+internal overviews for map tile servers such as Terracotta.
+
+The repository also carries the Python layer catalog, the original Python
+reference renderer, and the planet-scale tiling pipeline managed by
+`scripts/planet-geotiff.py`.
+
+## Requirements
+
+- Rust 1.85 or newer (edition 2024)
+- GDAL's `gdal_translate` on `PATH` for final COG packaging
+- `osmium` for streaming/tiled input preparation
+- Python 3 with `numpy`, `tifffile`, and GDAL bindings (`osgeo`) for the
+  Python renderer and planet pipeline
+
+## Build
 
 ```sh
-cargo build --release --manifest-path apps/osm-renderer/Cargo.toml
-apps/osm-renderer/target/release/osm-renderer \
+cargo build --release
+```
+
+The binaries are `target/release/osm-renderer` and
+`target/release/osm-relations`.
+
+## Quick start
+
+Render all layers for a Chicago extract at 10 m resolution:
+
+```sh
+cargo build --release
+target/release/osm-renderer \
   --bbox -88.006,41.643,-87.398,42.093 \
   --resolution 10 --jobs 4 \
   Chicago.osm.pbf out/
 ```
 
-The CLI supports the same arguments as `scripts/render-geotiff-cogs.py`.
-`--pipeline in-memory` is the original all-nodes-in-memory path (default).
-`--pipeline streaming` skips the node index by reading a PBF prepared with
-`osmium add-locations-to-ways`; see [docs/planet-rendering.md](../../docs/planet-rendering.md).
+Output files are written as `OUTPUT_DIR/<layer>.tif` (`osm_restaurants.tif`,
+`osm_schools.tif`, and so on). Empty layers are skipped with a warning.
 
-`--tile-size <PIXELS>` with `--pipeline streaming` enables the single-pass
-tiled renderer. The PBF is read once; matched features route deduplicated
-pixel marks into per-tile spools (one-cell halo by default via
-`--halo-cells 1`), then tiles are rendered in parallel to
-`OUTPUT_DIR/<tile_id>/<layer>.tif` and can be cropped/mosaicked downstream.
-`--relations-cache <PATH>` reuses cached relation metadata; the companion
-`osm-relations` binary builds it with:
-`osm-relations planet.osm.pbf relations.bin [--layers ...] [--reuse]`.
-
-`--density` renders unscaled Gaussian-smoothed kernel density instead of raw
-counts. The bandwidth defaults to the output resolution and can be overridden
-with `--density-sigma-m <METRES>`. Default density output is rounded to `Byte`
-counts in restaurant units clamped at 255; `--density-float` writes fractional
-`Float32` values instead, preserving the total smoothed count mass.
-
-`--score` renders an unnormalized decaying proximity score instead: each
-nonzero cell contributes `count * exp(-d² / (2σ²))` to every cell within the
-kernel cutoff, including other known cells. This is a score field rather than a
-count field, so nearby cells can boost each other. `--score-sigma-m` sets the
-bandwidth and `--score-float` selects `Float32` output. Use
-`--score-connectivity 4|8|24` replaces the Gaussian score with a weighted
-connected-neighborhood score over a 4-connected plus (5 cells), 8-connected
-3x3 block (9 cells), or 24-connected 5x5 block (25 cells). The cell itself has
-weight 1 and every neighbor has weight 0.5, rounded half-up to Byte. Density and
-score modes both keep `NoData=0` and average non-empty pixels in overviews;
-raw count output remains the default.
-Feature geometries are spooled by matching layer while the extract is read
-once, then layers are rasterized in parallel into sparse 512 px blocks.
-Overview pages use clipped SUM sampling and are written directly as a tiled
-BigTIFF; `gdal_translate -of COG` packages the final sparse COG. No full
-global NumPy array is allocated.
-
-The layer catalog (`layers.json`) is generated from `scripts/osm_layers.py`:
+Render a single layer, or the 200 m weighted Byte 8-connected score used for
+the global display dataset:
 
 ```sh
-python3 scripts/export_osm_layers.py apps/osm-renderer/layers.json
+# Raw counts at 200 m
+target/release/osm-renderer \
+  --bbox -88.006,41.643,-87.398,42.093 \
+  --resolution 200 --jobs 4 \
+  Chicago.osm.pbf out-raw/
+
+# Weighted 8-connected Byte score at 200 m
+target/release/osm-renderer \
+  --bbox -88.006,41.643,-87.398,42.093 \
+  --resolution 200 \
+  --score --score-connectivity 8 \
+  --jobs 4 \
+  Chicago.osm.pbf out-score/
+
+# A single layer
+target/release/osm-renderer \
+  --bbox -88.006,41.643,-87.398,42.093 \
+  --resolution 200 --layers osm_restaurants \
+  Chicago.osm.pbf out-single/
 ```
 
-Run the Rust and Python renderer tests with:
+`osm-renderer --help` lists all options. Raw counts are the default; `NoData`
+is `0`, counts are capped at `255`, and overviews use clipped SUM sampling.
+`--density` applies normalized Gaussian KDE smoothing
+(`--density-sigma-m`, default: output resolution) and `--score` applies an
+unnormalized decaying proximity score (`--score-sigma-m`, default: output
+resolution). `--density-float` and `--score-float` keep fractional `Float32`
+values instead of rounding to `Byte`. `--score-connectivity 4|8|24` replaces
+the Gaussian score with a weighted connected-neighborhood sum over a 4-, 8-,
+or 24-connected neighborhood; the center cell has weight 1 and neighbors 0.5.
+Density and score modes use `NoData=0` and average non-empty pixels in
+overviews.
+
+## Streaming and planet-scale rendering
+
+The default `--pipeline in-memory` keeps all node coordinates in memory and is
+intended for regional extracts. For large inputs, prepare a `LocationsOnWays`
+PBF with `osmium add-locations-to-ways` and use `--pipeline streaming` to
+skip the node index:
 
 ```sh
-cargo test --manifest-path apps/osm-renderer/Cargo.toml
-python3 -m pytest -q scripts/tests/test_render_geotiff_cogs.py
+osmium add-locations-to-ways -i sparse_mmap_array,/tmp/index.dat \
+  -O -o Chicago-located.osm.pbf Chicago.osm.pbf
+
+target/release/osm-renderer \
+  --pipeline streaming \
+  --bbox -88.006,41.643,-87.398,42.093 \
+  --resolution 200 --jobs 4 \
+  Chicago-located.osm.pbf out/
 ```
+
+Adding `--tile-size <PIXELS>` enables the single-pass tiled renderer. The PBF
+is read once, matched features route deduplicated pixel marks into per-tile
+spools (one-cell halo by default via `--halo-cells 1`), and tiles are rendered
+in parallel to `OUTPUT_DIR/<tile_id>/<layer>.tif` for downstream crop and
+mosaic. `--relations-cache <PATH>` reuses cached relation metadata; build it
+with the companion binary:
+
+```sh
+osm-relations planet.osm.pbf relations.bin [--layers ...] [--reuse]
+```
+
+See [docs/planet-rendering.md](docs/planet-rendering.md) for measured
+baselines, memory guidance, and the full workflow.
+
+`scripts/planet-geotiff.py` automates download, `LocationsOnWays` preparation,
+tile planning, halo rendering, cropping, and mosaicking:
+
+```sh
+# Full workflow: download planet-latest.osm.pbf, add LocationsOnWays,
+# plan tiles, render 200 m weighted Byte 8-connected score, and mosaic.
+scripts/planet-geotiff.py all \
+  --work-dir /var/tmp/planet-geotiff \
+  --resolution 200 \
+  --tile-size 8192 \
+  --mode score \
+  --jobs 4 \
+  --mosaic-jobs 1
+
+# Individual resumable stages
+scripts/planet-geotiff.py download --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py prepare --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py plan --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py render --work-dir /var/tmp/planet-geotiff
+scripts/planet-geotiff.py mosaic --work-dir /var/tmp/planet-geotiff
+```
+
+Use `--bbox` for a regional test extent and `--skip-build --renderer PATH`
+to reuse an existing binary. Put `--work-dir` on scratch storage with room for
+the temporary osmium index, located PBF, tile mark spools, and outputs.
+
+## Python reference renderer
+
+`scripts/render-geotiff-cogs.py` is the original implementation using
+`osmium`, `ogr2ogr`, `gdal_rasterize`, and `gdal_translate`. It accepts the
+same core arguments as the Rust renderer:
+
+```sh
+python3 scripts/render-geotiff-cogs.py \
+  --bbox -88.006,41.643,-87.398,42.093 \
+  --resolution 10 --jobs 4 \
+  /tmp/Chicago.osm.pbf /tmp/geotiff-chicago
+```
+
+## Layer catalog
+
+The curated 224-layer catalog lives in `scripts/osm_layers.py`. The Rust
+renderer embeds `layers.json`, which is generated from that source:
+
+```sh
+python3 scripts/export_osm_layers.py layers.json
+```
+
+Layers intentionally overlap: a mall can contain shops, parking, food, and a
+fountain on the same pixel, and building polygons inside landuse areas add
+specificity to the heatmap. Ambiguous Buildings and Ambiguous Shops are
+fallbacks that exclude features covered by more specific place layers.
+
+## Tests
+
+```sh
+cargo test
+python3 -m pytest -q \
+  scripts/tests/test_osm_layer_export.py \
+  scripts/tests/test_osm_layer_predicates.py \
+  scripts/tests/test_render_geotiff_cogs.py \
+  scripts/tests/test_planet_geotiff.py
+```
+
+The Python renderer test requires GDAL's `osm` and `COG` drivers.
+
+## Data attribution
+
+OpenStreetMap data is © OpenStreetMap contributors and available under the
+[Open Database License](https://www.openstreetmap.org/copyright). Generated
+rasters are not committed to this repository.
+
+## License
+
+BSD 2-Clause. See [LICENSE](LICENSE).

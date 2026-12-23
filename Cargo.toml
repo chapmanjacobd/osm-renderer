@@ -2,6 +2,12 @@
 name = "osm-renderer"
 version = "0.1.0"
 edition = "2024"
+description = "Render OpenStreetMap extracts into high-detail Web Mercator GeoTIFF COGs"
+license = "BSD-2-Clause"
+repository = "https://github.com/chapmanjacobd/osm-renderer"
+readme = "README.md"
+keywords = ["openstreetmap", "geotiff", "cog", "gis", "rendering"]
+categories = ["command-line-utilities", "science::geo"]
 
 [dependencies]
 anyhow = "1"
