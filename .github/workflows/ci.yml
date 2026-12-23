@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gdal-bin \
+            osmium-tool \
+            python3-gdal \
+            python3-numpy \
+            python3-pytest \
+            python3-tifffile
+
+      - name: Rust lint and tests
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Python tests
+        run: |
+          python3 -m pytest -q \
+            scripts/tests/test_osm_layer_export.py \
+            scripts/tests/test_osm_layer_predicates.py \
+            scripts/tests/test_render_geotiff_cogs.py \
+            scripts/tests/test_planet_geotiff.py
