@@ -19,11 +19,6 @@ weighted Byte 8-connected score dataset rendered with this tool. The Dining
 preset highlights overlapping restaurant layers over the Chicago area:
 
 ![UNLI Maps dining preset over Chicago](docs/screenshots/unli-maps-dining.png)
-
-The client also supports linked side-by-side and stacked map views:
-
-![UNLI Maps side-by-side view](docs/screenshots/unli-maps-side-by-side.png)
-
 ## Requirements
 
 - Rust 1.85 or newer (edition 2024)
