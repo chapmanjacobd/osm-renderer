@@ -809,10 +809,10 @@ pub fn mark_polygon(
         for pair in ring.windows(2) {
             mark_segment(marks, extent, pair[0], pair[1]);
         }
-        if let (Some(first), Some(last)) = (ring.first(), ring.last()) {
-            if first != last {
-                mark_segment(marks, extent, *last, *first);
-            }
+        if let (Some(first), Some(last)) = (ring.first(), ring.last())
+            && first != last
+        {
+            mark_segment(marks, extent, *last, *first);
         }
     }
     let mut min_y = f64::INFINITY;

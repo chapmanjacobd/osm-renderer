@@ -485,11 +485,13 @@ fn render_tile(
                         bail!("tile spool references unknown layer {layer_index}");
                     }
                     layers.push(layer_index);
-                    if !writers.contains_key(&layer_index) {
+                    if let std::collections::hash_map::Entry::Vacant(entry) =
+                        writers.entry(layer_index)
+                    {
                         let path = tile_temp.join(format!("{layer_index}.marks"));
                         let file = File::create(&path)
                             .with_context(|| format!("create {}", path.display()))?;
-                        writers.insert(layer_index, BufWriter::new(file));
+                        entry.insert(BufWriter::new(file));
                     }
                 }
                 let mut pixel_count_bytes = [0u8; 4];

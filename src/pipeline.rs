@@ -432,15 +432,14 @@ pub(crate) fn finish_layer(
         fs::create_dir_all(parent)
             .with_context(|| format!("create {}", parent.display()))?;
     }
-    let predictor;
-    if options.density && options.density_float {
+    let predictor = if options.density && options.density_float {
         let density = kernel_density_float(&raster, extent, density_sigma_m);
         if density.is_empty() {
             eprintln!("WARNING: skipping empty layer {layer_name}");
             return Ok(None);
         }
         write_cog_source_float(source_path, extent, density)?;
-        predictor = "PREDICTOR=3";
+        "PREDICTOR=3"
     } else if options.score && options.score_float {
         let score = if let Some(connectivity) = options.score_connectivity {
             kernel_score_connectivity_float(&raster, connectivity)
@@ -452,7 +451,7 @@ pub(crate) fn finish_layer(
             return Ok(None);
         }
         write_cog_source_float(source_path, extent, score)?;
-        predictor = "PREDICTOR=3";
+        "PREDICTOR=3"
     } else {
         let (raster, downsample_mode) = if let Some(connectivity) = options
             .score_connectivity
@@ -480,8 +479,8 @@ pub(crate) fn finish_layer(
             return Ok(None);
         }
         write_cog_source(source_path, extent, raster, downsample_mode)?;
-        predictor = "PREDICTOR=2";
-    }
+        "PREDICTOR=2"
+    };
     let output = Command::new("gdal_translate")
         .args([
             "-q",

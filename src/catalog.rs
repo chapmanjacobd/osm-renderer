@@ -257,7 +257,8 @@ mod tests {
             let normalized = catalog.normalize_tags(tags.iter().copied());
             catalog.layers[index].expr.eval(&normalized)
         };
-        let cases: &[(&str, &[(&str, &str)], bool)] = &[
+        type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], bool);
+        let cases: &[Case] = &[
             ("osm_nightclubs", &[("amenity", "nightclub")], true),
             ("osm_fashion_beauty", &[("shop", "clothes")], true),
             ("osm_fashion_beauty", &[("shop", "beauty")], true),
