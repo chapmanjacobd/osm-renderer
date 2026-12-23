@@ -19,6 +19,15 @@ weighted Byte 8-connected score dataset rendered with this tool. The Dining
 preset highlights overlapping restaurant layers over the Chicago area:
 
 ![UNLI Maps dining preset over Chicago](docs/screenshots/unli-maps-dining.png)
+
+A custom compute layer can use Restaurants as its output with Libraries &
+Bookshops included as a validity mask:
+
+![UNLI Maps restaurants masked by libraries over Chicago](docs/screenshots/unli-maps-food-libraries.png)
+
+Zooming out shows the global dataset across continents:
+
+![UNLI Maps global view](docs/screenshots/unli-maps-world.png)
 ## Requirements
 
 - Rust 1.85 or newer (edition 2024)
