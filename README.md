@@ -9,6 +9,21 @@ The repository also carries the Python layer catalog, the original Python
 reference renderer, and the planet-scale tiling pipeline managed by
 `scripts/planet-geotiff.py`.
 
+- [Live map demo](https://unli.xyz/maps/)
+- [crates.io package](https://crates.io/crates/osm-renderer)
+
+## Screenshots
+
+The production map at [unli.xyz/maps](https://unli.xyz/maps/) serves the 200 m
+weighted Byte 8-connected score dataset rendered with this tool. The Dining
+preset highlights overlapping restaurant layers over the Chicago area:
+
+![UNLI Maps dining preset over Chicago](docs/screenshots/unli-maps-dining.png)
+
+The client also supports linked side-by-side and stacked map views:
+
+![UNLI Maps side-by-side view](docs/screenshots/unli-maps-side-by-side.png)
+
 ## Requirements
 
 - Rust 1.85 or newer (edition 2024)
